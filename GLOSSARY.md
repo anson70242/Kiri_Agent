@@ -48,6 +48,10 @@ _Avoid_: zh transcript, translation
 The 路灯表: the scored table of an archive's segments that editors pick clips from.
 _Avoid_: analysis, score sheet
 
+**Subject**:
+A few words that say what one live was about (直播主题): a game's name, 杂谈, 歌回. It is worked out from the live's title and its highlight table, and the source record sheet shows it in front of each row's kind.
+_Avoid_: topic, tag, category
+
 **Song entry**:
 One song sung in a singing live, as the highlight table shows it: when it was sung, its name and its original artist. A song nobody could name is still an entry, marked 未识别.
 _Avoid_: setlist item, track
