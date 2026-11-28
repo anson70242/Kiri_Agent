@@ -77,16 +77,16 @@ class SourceRecordKeeper:
         `subject` the live's subject (empty: none), written in front of the kind.
         A live has one 录播 row a tab: told again with the other link, it gets no second.
         Returns at once."""
-        self._tell(streamer, SheetRow(RowKind.ARCHIVE, streamer.name, date, title, link, expires, stream_id, flash,
-                                      subject))
+        self._tell(streamer, SheetRow(RowKind.ARCHIVE, streamer.name, date, title, link, expires=expires,
+                                      stream_id=stream_id, flash=flash, subject=subject))
 
     def uploaded(self, streamer: Streamer, *, date: str, title: str, link: str, stream_id: str,
                  subject: str = "") -> None:
         """This live's drive copy is uploaded ("网盘上传完成"), here is its drive link (with its
         extraction code inside): a 网盘 row for every tab that records the streamer. `date` is
         the archive's (`YYYYMMDD`), `subject` the live's subject (empty: none). Returns at once."""
-        self._tell(streamer, SheetRow(RowKind.DRIVE_COPY, streamer.name, date, title, link, None, stream_id,
-                                      subject=subject))
+        self._tell(streamer, SheetRow(RowKind.DRIVE_COPY, streamer.name, date, title, link, expires=None,
+                                      stream_id=stream_id, subject=subject))
 
     def _tell(self, streamer: Streamer, row: SheetRow) -> None:
         """One job per tab that records the streamer: two groups naming one tab share it."""

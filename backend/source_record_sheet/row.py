@@ -69,8 +69,8 @@ class SheetRow:
         first_line = self.title
         if self.expires is not None:
             first_line += f"（有效至 {slashed(datetime.fromtimestamp(self.expires, HONG_KONG).strftime('%Y%m%d'))}）"
-        kind = f"{self.subject} {self.kind}" if self.subject else str(self.kind)
-        return {STREAMER: self.streamer, DATE: slashed(self.date), KIND: kind,
+        kind_cell = f"{self.subject} {self.kind}" if self.subject else str(self.kind)
+        return {STREAMER: self.streamer, DATE: slashed(self.date), KIND: kind_cell,
                 LINK: [Segment(first_line + "\n"), Segment(self.label, self.link)]}
 
 

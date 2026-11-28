@@ -32,7 +32,26 @@ SCORES = [{"start": s, "score": 5, "reason": "普通", "highlights": [], "top_pi
 class SubjectLLM:
     """The chat completion: segment calls get LOGS, the subject call (its system prompt is the
     subject pass's) the next of `subjects` (a dict is sent as JSON, a str as it is, an
-    exception is raised; the last repeats), any other call the scores. Notes each call's kind."""
+    exception is raised; the last repeats), any other call the scores. Notes each call's kind.
+
+    The real model's states and limits, for the subject call (the configured model through the
+    LLM gateway; seen in the spec's trial on 2026-11-29, 21 highlight tables, five runs):
+
+    - A reply wrapped in a code fence: seen, in most replies of the basis-first runs. Modelled
+      (a str reply sent as it is).
+    - A subject copied from the prompt's own examples (a game the table never mentions):
+      seen with the first prompt, not with the basis-first one. Not modelled: no code can
+      tell it from a right subject; the prompt is the remedy.
+    - Wording that changes from run to run (a short name, the same with a number, the long
+      name): seen. Not modelled: accepted, corrected by hand.
+    - A reply that is not JSON, a JSON value that is not an object, each kind of unusable
+      subject (missing, not a text, empty, not one line, too long, kana): modelled, one test
+      each; not seen in the trial, which had no checks.
+    - A call that raises (the gateway down, an HTTP error): modelled (an exception reply);
+      not seen in the trial.
+    - Unknown, not seen and not modelled: the gateway's rate limit, an empty reply, a
+      refusal, a reply cut off at a length limit (any of them that is not a usable subject
+      is asked again like the unusable replies above)."""
 
     def __init__(self, *subjects):
         self.subjects = list(subjects) or [{"basis": "Battlefield 6", "subject": "战地6"}]
@@ -112,7 +131,7 @@ def test_one_subject_call_after_the_scoring_gets_the_title_and_every_topic_log_e
 
 
 SINGING = "【歌枠】みんなでうたう夜"
-SONG = {"start": "00:03:00", "end": "00:04:00", "title": "Hoshi no Uta", "artist": "Invented Artist",
+SONG = {"start": "00:03:00", "end": "00:04:00", "title": "Song One", "artist": "Invented Artist",
         "title_sure": True, "artist_sure": True, "lyric": "", "evidence": "主播报了歌名"}
 
 
@@ -126,7 +145,7 @@ def test_a_singing_live_gets_its_subject_the_same_way_with_its_song_entries_in_t
     assert Archive.from_video(video).read_highlights()["subject"] == "歌回"
     user = llm.calls[-1][1][-1]["content"]
     assert SINGING in user
-    assert ("【Hoshi no Uta】" in user) == bool(songs)
+    assert ("【Song One】" in user) == bool(songs)
 
 
 def test_an_analysis_run_again_works_the_subject_out_again(tmp_path):
@@ -158,17 +177,34 @@ def test_the_command_line_analysis_works_the_subject_out_too(tmp_path, monkeypat
 # ---- an unusable reply is asked again ----
 
 GOOD = {"basis": "Battlefield 6", "subject": "战地6"}
-UNUSABLE = {
-    "not json": "not json at all",
-    "not an object": '["战地6"]',
-    "no subject": {"basis": "Battlefield 6"},
-    "not a string": {"basis": "Battlefield 6", "subject": 6},
-    "empty": {"basis": "Battlefield 6", "subject": " \n "},
-    "a line break": {"basis": "Battlefield 6", "subject": "战地6\n录播"},
-    "too long": {"basis": "Battlefield 6", "subject": "联动 我的世界建造大赛会限"},  # 13 characters
-    "hiragana": {"basis": "Battlefield 6", "subject": "ざつだん"},
-    "katakana": {"basis": "Battlefield 6", "subject": "バトルフィールド6"},
+
+
+def subject(text):
+    return {"basis": "Battlefield 6", "subject": text}
+
+
+# Each kind of unusable reply, with what the warning says about it.
+UNUSABLE_WHY = {
+    "not json": ("not json at all", "no JSON object"),
+    "not an object": ('["战地6"]', "no JSON object"),
+    "no subject": ({"basis": "Battlefield 6"}, "missing"),
+    "not a string": (subject(6), "not a text"),
+    "empty": (subject(" \n "), "empty"),
+    "a line break": (subject("战地6\n录播"), "not one line"),
+    "a carriage return": (subject("战地6\r录播"), "not one line"),
+    "a line separator": (subject("战地6 录播"), "not one line"),
+    "a paragraph separator": (subject("战地6 录播"), "not one line"),
+    "a vertical tab": (subject("战地6\x0b录播"), "not one line"),
+    "a form feed": (subject("战地6\x0c录播"), "not one line"),
+    "a next line": (subject("战地6\x85录播"), "not one line"),
+    "a tab": (subject("战地6\t录播"), "not one line"),
+    "a control character": (subject("战地6\x07"), "not one line"),
+    "too long": (subject("联动 我的世界建造大赛会限"), "longer than 12"),  # 13 characters
+    "hiragana": (subject("ざつだん"), "kana"),
+    "katakana": (subject("バトルフィールド6"), "kana"),
+    "a long vowel mark": (subject("战地ー6"), "kana"),
 }
+UNUSABLE = {name: reply for name, (reply, _) in UNUSABLE_WHY.items()}
 
 
 @pytest.mark.parametrize("reply", UNUSABLE.values(), ids=UNUSABLE.keys())
@@ -181,13 +217,14 @@ def test_an_unusable_reply_is_asked_again_and_the_next_good_one_is_used(tmp_path
     assert second.startswith(first) and second != first  # the same material, and a line on what was wrong
 
 
-@pytest.mark.parametrize("subject", ["  联动 APEX  ", "GTA5", "杂谈会限", "联动 我的世界建造赛会限"],
-                         ids=["trimmed", "letters and digits", "members only", "twelve characters"])
-def test_a_usable_subject_is_used_as_it_is_trimmed_at_the_first_try(tmp_path, subject):
-    llm = SubjectLLM({"basis": "title", "subject": subject}, "never asked")
+@pytest.mark.parametrize("text", ["  联动 APEX  ", "战地6\n", "GTA5", "杂谈会限", "联动 我的世界建造赛会限", "A・B"],
+                         ids=["trimmed", "a line break at the end", "letters and digits", "members only",
+                              "twelve characters", "a middle dot"])
+def test_a_usable_subject_is_used_as_it_is_trimmed_at_the_first_try(tmp_path, text):
+    llm = SubjectLLM({"basis": "title", "subject": text}, "never asked")
     table = run(tmp_path, llm)
 
-    assert table["subject"] == subject.strip()
+    assert table["subject"] == text.strip()
     assert llm.kinds().count("subject") == 1
 
 
@@ -200,8 +237,9 @@ def test_the_basis_is_not_checked(tmp_path, basis):
     assert llm.kinds().count("subject") == 1
 
 
-@pytest.mark.parametrize("reply", UNUSABLE.values(), ids=UNUSABLE.keys())
-def test_every_try_unusable_leaves_the_table_without_a_subject_and_one_warning_saying_why(tmp_path, caplog, reply):
+@pytest.mark.parametrize(("reply", "why"), UNUSABLE_WHY.values(), ids=UNUSABLE_WHY.keys())
+def test_every_try_unusable_leaves_the_table_without_a_subject_and_one_warning_saying_why(tmp_path, caplog, reply,
+                                                                                          why):
     llm = SubjectLLM(reply)
     with caplog.at_level(logging.WARNING, logger="backend.analysis"):
         table = run(tmp_path, llm)
@@ -210,10 +248,7 @@ def test_every_try_unusable_leaves_the_table_without_a_subject_and_one_warning_s
     assert [row["timeline"] for row in table["rows"]] == [LOGS["00:00:00"], LOGS["00:05:00"]]
     assert llm.kinds() == ["segment", "segment", "scoring", "subject", "subject", "subject"]
     (warning,) = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-    why = {"not json": "no JSON object", "not an object": "no JSON object", "no subject": "missing",
-           "not a string": "not a text", "empty": "empty", "a line break": "line break",
-           "too long": "longer than 12", "hiragana": "kana", "katakana": "kana"}
-    assert why[next(k for k, v in UNUSABLE.items() if v == reply)] in warning
+    assert why in warning
 
 
 def test_the_tries_are_the_analysiss_own(tmp_path):
