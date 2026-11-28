@@ -232,9 +232,14 @@ It uses the `llm` settings (see LLM proxy).
    Super Chats, a sample of up to 150 messages; bot and waiting-room messages are left out) → a topic log, usually 3 entries of 1–3 minutes each.
 2. One call for the whole live: all topic logs + chat density → a score of 1–10 for each segment (relative to the rest of the live);
    segments that reach `analysis.min_score` (7) also get highlight moments and a best clip (🏆).
-3. The result is `<stem>.highlights.json`, one row per segment: `start`, `end`, `topics`, `timeline`, `highlights`,
-   `top_pick`, `score`, `reason`, `chat_count`, `chat_ratio`, `chat_level`
+3. One more call for the whole live, after the scoring: the live's title and every topic log entry (time, topic, title and detail; song entries included)
+   → the live's subject (直播主题), a few words that say what it was about: a game's name, 杂谈, 歌回, `联动 ` in front of a collaboration, 会限 after a members-only live.
+   The model is asked first for the word of the title or the topic logs it relies on (`basis`, logged with the subject), then for the subject.
+   A call that fails, or a reply without a subject, leaves the table without one (one warning in the log); it never fails the analysis.
+4. The result is `<stem>.highlights.json`: the streamer, the title, the subject (a top-level `subject`, absent when there is none) and one row per segment:
+   `start`, `end`, `topics`, `timeline`, `highlights`, `top_pick`, `score`, `reason`, `chat_count`, `chat_ratio`, `chat_level`
    (高 / 中 / 低, high / medium / low: the top 20% / bottom 30% by density rank).
+   The subject is only for the source record sheets: the 路灯表 page, its Excel sheet and the messages do not show it.
 
 A singing live (its title contains 歌枠, 歌回, カラオケ, 弾き語り or karaoke, in any letter case) gets every song named in the topic log
 of the row where it starts, as `【song name】 原唱：original artist` (topic 唱歌; `【未识别】` with a heard lyric line when the song could not be named).
@@ -320,6 +325,9 @@ On the 通知 page, paste the address of one tab of it (`docs.qq.com/sheet/…?t
 When a live of a streamer ticked for that group is fully processed and 「全部处理完成」 goes out, the service adds a 录播 row to that tab: the sheet's third row
 (the first two stay on top), merged like the row below it, with the streamer, the archive's date (`2026/11/5`), 录播, and the live's title with the short download link's expiry,
 then the label 「全部下载」 linking to the message's short download link, under the headers 配信者, 日期, 项目类型 and 闪传链接. The address itself is never shown in the sheet.
+项目类型 holds the live's subject from its highlight table (see [Highlight table analysis](#highlight-table-analysis)), one space and the kind: `战地6 录播`, and later `战地6 网盘`;
+a live without a subject (not analyzed, or no subject came out) gets the kind alone. The subject is read from the archive when each row is told,
+and editors may correct it in the cell: the service never reads a cell back.
 For a live whose message gave its flash link (see [Flash transfers](#flash-transfers)), that 录播 row holds the flash link instead: the title with the flash link's expiry,
 then the label 「闪传链接」 linking to it. A live gets one 录播 row a tab, with whichever link its message gave, never one of each.
 When that live's drive copy is uploaded and 「网盘上传完成」 goes out with a drive link (also after a retry), a second row is added the same way, with 网盘 and the live's title (no expiry),
