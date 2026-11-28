@@ -64,9 +64,13 @@ JUDGED_FROM = 8  # kana and kanji; a shorter text is too little to judge
 REWRITE_IN_CHINESE = ("\n\n【重写要求】上一次的输出里有用日语写的叙述。请全部用简体中文重写；"
                       "日语只能出现在中文后面括号里的原文、歌名和人名里。")
 HIRAGANA = re.compile(r"[ぁ-ゟ]")
-# Hiragana, katakana (with its phonetic extensions and the half-width forms): never in a subject.
-KANA = re.compile(r"[ぁ-ゟ゠-ヿㇰ-ㇿｦ-ﾟ]")
+# Kana letters: hiragana, katakana (the long vowel mark ー among them, the middle dot ・ not),
+# its phonetic extensions and the half-width forms. Never in a subject.
+KANA = re.compile(r"[ぁ-ゟ゠-ヺー-ヿㇰ-ㇿｦ-ﾟ]")
 LONGEST_SUBJECT = 12  # characters, a 「联动 」 in front and a 「会限」 behind included
+# Unicode categories that break a subject's one line: control characters (\n, \r, a tab,
+# \x0b, \x0c, \x85, ...), the line separator and the paragraph separator.
+NOT_ONE_LINE = ("Cc", "Zl", "Zp")
 KANA_OR_KANJI = re.compile(r"[ぁ-ゟァ-ヿ一-鿿]")
 # Where Japanese is allowed inside Chinese text: an original in brackets, a quoted line, a title.
 QUOTED = re.compile(r"（[^（）]*）|\([^()]*\)|《[^《》]*》|「[^「」]*」|『[^『』]*』|“[^“”]*”")
@@ -330,8 +334,9 @@ def analyze(
 
     subject = ""
     try:  # never fails the analysis: without a subject, the table is as it would be anyway
-        subject, basis = find_subject(complete, subject_prompt(header, timelines), s.retries)
-        log.info("analysis %s: subject %r (basis %r)", video.name, subject, basis)
+        found = find_subject(complete, subject_prompt(header, timelines), s.retries)
+        subject = found.text
+        log.info("analysis %s: subject %r (basis %r)", video.name, found.text, found.basis)
     except Exception as e:
         log.warning("analysis %s: no subject: %s", video.name, e)
 
@@ -402,41 +407,56 @@ def subject_prompt(header: str, timelines: list[list[dict[str, Any]]]) -> str:
     return "\n".join([header, "", "[话题日志]", *(entry_line(e) for tl in timelines for e in tl)])
 
 
-def find_subject(complete: Complete, user: str, retries: int = 3) -> tuple[str, Any]:
+@dataclass(frozen=True)
+class Subject:
+    """A usable subject, and the basis the model gave for it (not checked: logged only)."""
+
+    text: str
+    basis: Any
+
+
+@dataclass(frozen=True)
+class Unusable:
+    """What is wrong with a subject reply."""
+
+    why: str  # for the log
+    retry_line: str  # what the next try adds to the prompt (Chinese)
+
+
+def find_subject(complete: Complete, user: str, retries: int) -> Subject:
     """The subject call, made up to `retries` times until its reply holds a usable subject
-    (see `subject_problem`); a try after an unusable reply adds a line on what was wrong. The
-    live's subject (trimmed) and the basis the model gave for it, which is not checked.
+    (see `read_subject`); a try after an unusable reply adds a line on what was wrong.
     AnalysisError, saying what was wrong with the last reply, when no try gave one."""
-    problem = ("no try", "")
+    unusable = Unusable("no try", "")
     for i in range(retries):
-        prompt = f"{user}\n\n【重写要求】{problem[1]}" if i else user
+        prompt = f"{user}\n\n【重写要求】{unusable.retry_line}" if i else user
         reply = complete([{"role": "system", "content": SUBJECT_SYSTEM}, {"role": "user", "content": prompt}])
         data = parse_json(reply)
-        found = subject_problem(data, reply)
-        if isinstance(found, str):
-            return found, data.get("basis") if data is not None else None
-        problem = found
-    raise AnalysisError(f"no usable subject after {retries} tries: {problem[0]}")
+        read = read_subject(data, reply)
+        if isinstance(read, Subject):
+            return read
+        unusable = read
+    raise AnalysisError(f"no usable subject after {retries} tries: {unusable.why}")
 
 
-def subject_problem(data: dict[str, Any] | None, reply: str) -> str | tuple[str, str]:
-    """The subject in a reply's JSON object `data` (None: the reply held none), trimmed, when
-    it is usable: a text, not empty, one line, at most LONGEST_SUBJECT characters, without
-    kana. Else what is wrong with it: for the log, and the line a retry adds (Chinese)."""
+def read_subject(data: dict[str, Any] | None, reply: str) -> Subject | Unusable:
+    """The subject of a reply whose JSON object is `data` (None: the reply held none), trimmed,
+    when it is usable: a text, not empty, one line (no line separator or control character,
+    a tab among them), at most LONGEST_SUBJECT characters, without kana. Else what is wrong."""
     if data is None:
-        return f"the reply holds no JSON object: {reply[:200]!r}", "上一次的输出不是 JSON 对象。"
-    subject = data.get("subject")
-    if not isinstance(subject, str) or not subject.strip():
-        return f"the subject is missing, empty or not a text: {subject!r}", "上一次的输出没有 subject，或 subject 是空的。"
-    subject = subject.strip()
-    if "\n" in subject or "\r" in subject:
-        return f"the subject has a line break: {subject!r}", "上一次的 subject 有换行：只写一行。"
-    if len(subject) > LONGEST_SUBJECT:
-        return (f"the subject is longer than {LONGEST_SUBJECT} characters: {subject!r}",
-                f"上一次的 subject「{subject}」太长：最多 {LONGEST_SUBJECT} 个字（「联动 」和「会限」也算在内）。")
-    if KANA.search(subject):
-        return f"the subject has kana: {subject!r}", f"上一次的 subject「{subject}」里有日语假名：用简体中文写，不写假名。"
-    return subject
+        return Unusable(f"the reply holds no JSON object: {reply[:200]!r}", "上一次的输出不是 JSON 对象。")
+    text = data.get("subject")
+    if not isinstance(text, str) or not text.strip():
+        return Unusable(f"the subject is missing, empty or not a text: {text!r}", "上一次的输出没有 subject，或 subject 是空的。")
+    text = text.strip()
+    if any(unicodedata.category(c) in NOT_ONE_LINE for c in text):
+        return Unusable(f"the subject is not one line: {text!r}", "上一次的 subject 有换行或控制字符：只写一行。")
+    if len(text) > LONGEST_SUBJECT:
+        return Unusable(f"the subject is longer than {LONGEST_SUBJECT} characters: {text!r}",
+                        f"上一次的 subject「{text}」太长：最多 {LONGEST_SUBJECT} 个字（「联动 」和「会限」也算在内）。")
+    if KANA.search(text):
+        return Unusable(f"the subject has kana: {text!r}", f"上一次的 subject「{text}」里有日语假名：用简体中文写，不写假名。")
+    return Subject(text, data.get("basis"))
 
 
 # ---- song entries (singing lives) ----
