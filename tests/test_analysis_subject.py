@@ -11,7 +11,7 @@ import logging
 
 import pytest
 
-from backend.analysis import SUBJECT_SYSTEM, analyze
+from backend.analysis import SUBJECT_SYSTEM, AnalysisSettings, analyze
 from backend.analysis import main as analysis_cli
 from backend.archive import Archive
 
@@ -153,3 +153,77 @@ def test_the_command_line_analysis_works_the_subject_out_too(tmp_path, monkeypat
 
     assert analysis_cli() == 0
     assert Archive.from_video(video).read_highlights()["subject"] == "战地6"
+
+
+# ---- an unusable reply is asked again ----
+
+GOOD = {"basis": "Battlefield 6", "subject": "战地6"}
+UNUSABLE = {
+    "not json": "not json at all",
+    "not an object": '["战地6"]',
+    "no subject": {"basis": "Battlefield 6"},
+    "not a string": {"basis": "Battlefield 6", "subject": 6},
+    "empty": {"basis": "Battlefield 6", "subject": " \n "},
+    "a line break": {"basis": "Battlefield 6", "subject": "战地6\n录播"},
+    "too long": {"basis": "Battlefield 6", "subject": "联动 我的世界建造大赛会限"},  # 13 characters
+    "hiragana": {"basis": "Battlefield 6", "subject": "ざつだん"},
+    "katakana": {"basis": "Battlefield 6", "subject": "バトルフィールド6"},
+}
+
+
+@pytest.mark.parametrize("reply", UNUSABLE.values(), ids=UNUSABLE.keys())
+def test_an_unusable_reply_is_asked_again_and_the_next_good_one_is_used(tmp_path, reply):
+    llm = SubjectLLM(reply, GOOD)
+    table = run(tmp_path, llm)
+
+    assert table["subject"] == "战地6"
+    first, second = [messages[-1]["content"] for kind, messages in llm.calls if kind == "subject"]
+    assert second.startswith(first) and second != first  # the same material, and a line on what was wrong
+
+
+@pytest.mark.parametrize("subject", ["  联动 APEX  ", "GTA5", "杂谈会限", "联动 我的世界建造赛会限"],
+                         ids=["trimmed", "letters and digits", "members only", "twelve characters"])
+def test_a_usable_subject_is_used_as_it_is_trimmed_at_the_first_try(tmp_path, subject):
+    llm = SubjectLLM({"basis": "title", "subject": subject}, "never asked")
+    table = run(tmp_path, llm)
+
+    assert table["subject"] == subject.strip()
+    assert llm.kinds().count("subject") == 1
+
+
+@pytest.mark.parametrize("basis", [None, "", 42, "バトルフィールド", "一个很长很长很长很长很长的依据\n还有第二行"],
+                         ids=["missing", "empty", "not a text", "kana", "long, two lines"])
+def test_the_basis_is_not_checked(tmp_path, basis):
+    reply = {"subject": "战地6"} if basis is None else {"basis": basis, "subject": "战地6"}
+    llm = SubjectLLM(reply, "never asked")
+    assert run(tmp_path, llm)["subject"] == "战地6"
+    assert llm.kinds().count("subject") == 1
+
+
+@pytest.mark.parametrize("reply", UNUSABLE.values(), ids=UNUSABLE.keys())
+def test_every_try_unusable_leaves_the_table_without_a_subject_and_one_warning_saying_why(tmp_path, caplog, reply):
+    llm = SubjectLLM(reply)
+    with caplog.at_level(logging.WARNING, logger="backend.analysis"):
+        table = run(tmp_path, llm)
+
+    assert "subject" not in table
+    assert [row["timeline"] for row in table["rows"]] == [LOGS["00:00:00"], LOGS["00:05:00"]]
+    assert llm.kinds() == ["segment", "segment", "scoring", "subject", "subject", "subject"]
+    (warning,) = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    why = {"not json": "no JSON object", "not an object": "no JSON object", "no subject": "missing",
+           "not a string": "not a text", "empty": "empty", "a line break": "line break",
+           "too long": "longer than 12", "hiragana": "kana", "katakana": "kana"}
+    assert why[next(k for k, v in UNUSABLE.items() if v == reply)] in warning
+
+
+def test_the_tries_are_the_analysiss_own(tmp_path):
+    llm = SubjectLLM("not json at all", GOOD)
+    video = video_of(tmp_path)
+    analyze(video, llm, streamer="森野鈴", title=TITLE, settings=AnalysisSettings(retries=1))
+    assert "subject" not in Archive.from_video(video).read_highlights()
+    assert llm.kinds().count("subject") == 1
+
+    llm = SubjectLLM("not json at all", "not json at all", "not json at all", "not json at all", GOOD)
+    analyze(video, llm, streamer="森野鈴", title=TITLE, settings=AnalysisSettings(retries=5))
+    assert Archive.from_video(video).read_highlights()["subject"] == "战地6"
+    assert llm.kinds().count("subject") == 5

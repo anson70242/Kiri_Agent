@@ -235,7 +235,9 @@ It uses the `llm` settings (see LLM proxy).
 3. One more call for the whole live, after the scoring: the live's title and every topic log entry (time, topic, title and detail; song entries included)
    → the live's subject (直播主题), a few words that say what it was about: a game's name, 杂谈, 歌回, `联动 ` in front of a collaboration, 会限 after a members-only live.
    The model is asked first for the word of the title or the topic logs it relies on (`basis`, logged with the subject), then for the subject.
-   A call that fails, or a reply without a subject, leaves the table without one (one warning in the log); it never fails the analysis.
+   A reply is asked again (three tries in all, as for the other calls, each with a line saying what was wrong) when it holds no JSON object, or its subject is empty, not one line,
+   longer than 12 characters (`联动 ` and 会限 included) or has hiragana or katakana; the basis is not checked.
+   A call that fails, or no usable reply after the last try, leaves the table without a subject (one warning in the log saying why); it never fails the analysis.
 4. The result is `<stem>.highlights.json`: the streamer, the title, the subject (a top-level `subject`, absent when there is none) and one row per segment:
    `start`, `end`, `topics`, `timeline`, `highlights`, `top_pick`, `score`, `reason`, `chat_count`, `chat_ratio`, `chat_level`
    (高 / 中 / 低, high / medium / low: the top 20% / bottom 30% by density rank).
