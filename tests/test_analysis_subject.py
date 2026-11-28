@@ -32,7 +32,26 @@ SCORES = [{"start": s, "score": 5, "reason": "普通", "highlights": [], "top_pi
 class SubjectLLM:
     """The chat completion: segment calls get LOGS, the subject call (its system prompt is the
     subject pass's) the next of `subjects` (a dict is sent as JSON, a str as it is, an
-    exception is raised; the last repeats), any other call the scores. Notes each call's kind."""
+    exception is raised; the last repeats), any other call the scores. Notes each call's kind.
+
+    The real model's states and limits, for the subject call (the configured model through the
+    LLM gateway; seen in the spec's trial on 2026-11-29, 21 highlight tables, five runs):
+
+    - A reply wrapped in a code fence: seen, in most replies of the basis-first runs. Modelled
+      (a str reply sent as it is).
+    - A subject copied from the prompt's own examples (a game the table never mentions):
+      seen with the first prompt, not with the basis-first one. Not modelled: no code can
+      tell it from a right subject; the prompt is the remedy.
+    - Wording that changes from run to run (a short name, the same with a number, the long
+      name): seen. Not modelled: accepted, corrected by hand.
+    - A reply that is not JSON, a JSON value that is not an object, each kind of unusable
+      subject (missing, not a text, empty, not one line, too long, kana): modelled, one test
+      each; not seen in the trial, which had no checks.
+    - A call that raises (the gateway down, an HTTP error): modelled (an exception reply);
+      not seen in the trial.
+    - Unknown, not seen and not modelled: the gateway's rate limit, an empty reply, a
+      refusal, a reply cut off at a length limit (any of them that is not a usable subject
+      is asked again like the unusable replies above)."""
 
     def __init__(self, *subjects):
         self.subjects = list(subjects) or [{"basis": "Battlefield 6", "subject": "战地6"}]
@@ -112,7 +131,7 @@ def test_one_subject_call_after_the_scoring_gets_the_title_and_every_topic_log_e
 
 
 SINGING = "【歌枠】みんなでうたう夜"
-SONG = {"start": "00:03:00", "end": "00:04:00", "title": "Hoshi no Uta", "artist": "Invented Artist",
+SONG = {"start": "00:03:00", "end": "00:04:00", "title": "Song One", "artist": "Invented Artist",
         "title_sure": True, "artist_sure": True, "lyric": "", "evidence": "主播报了歌名"}
 
 
@@ -126,7 +145,7 @@ def test_a_singing_live_gets_its_subject_the_same_way_with_its_song_entries_in_t
     assert Archive.from_video(video).read_highlights()["subject"] == "歌回"
     user = llm.calls[-1][1][-1]["content"]
     assert SINGING in user
-    assert ("【Hoshi no Uta】" in user) == bool(songs)
+    assert ("【Song One】" in user) == bool(songs)
 
 
 def test_an_analysis_run_again_works_the_subject_out_again(tmp_path):
