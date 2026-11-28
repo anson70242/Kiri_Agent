@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import logging
 
-from backend.analysis import analyze
+from backend.analysis import SUBJECT_SYSTEM, analyze
 from backend.archive import Archive
 
 from .helpers import sample_archive
@@ -32,15 +32,19 @@ SCORES = [{"start": "00:00:00", "score": 5, "reason": "普通的闲聊", "highli
 
 class ScriptedLLM:
     """The chat completion: each segment call gets the next of `logs` and each scoring call
-    the next of `scores` (the last one repeats)."""
+    the next of `scores` (the last one repeats); the subject call gets a subject."""
 
     def __init__(self, logs, scores=(SCORES,)):
         self.logs, self.scores = list(logs), list(scores)
         self.segment_prompts: list[str] = []
         self.scoring_prompts: list[str] = []
+        self.subject_prompts: list[str] = []
 
     def __call__(self, messages):
         user = messages[-1]["content"]
+        if messages[0]["content"] == SUBJECT_SYSTEM:
+            self.subject_prompts.append(user)
+            return json.dumps({"basis": "杂谈", "subject": "杂谈"}, ensure_ascii=False)
         if "【本段】" in user:
             self.segment_prompts.append(user)
             return json.dumps({"timeline": self._next(self.logs)}, ensure_ascii=False)

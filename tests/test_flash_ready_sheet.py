@@ -32,7 +32,7 @@ def test_the_sheet_is_told_the_flash_link_and_its_expiry_and_no_short_download_l
 
     assert record.told == [("processed", A, {
         "date": "20261110", "title": "title v1", "link": FLASH_LINK, "expires": EXPIRES.timestamp(),
-        "stream_id": "v1", "flash": True})]
+        "stream_id": "v1", "flash": True, "subject": ""})]
     assert made == []
     assert ready(sent).links[0].url == FLASH_LINK
 

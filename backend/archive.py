@@ -338,6 +338,16 @@ class Archive:
         """The highlight table's rows, one per segment (none when it lists none)."""
         return self.read_highlights().get("rows") or []
 
+    def subject(self) -> str:
+        """The live's subject (直播主题) from the highlight table, trimmed; empty (none) when the
+        archive has no highlight table, when it cannot be read or is not an object, or when its
+        subject is missing, empty or not a text. Never raises for any of these."""
+        try:
+            subject = self.read_highlights().get("subject")
+        except (ArtifactMissing, ArtifactDamaged, OSError):
+            return ""
+        return subject.strip() if isinstance(subject, str) else ""
+
     def read_drive_link(self) -> DriveLink:
         """The drive link. Raises ArtifactMissing when the archive has none, ArtifactDamaged
         when its file is not one `save` wrote."""

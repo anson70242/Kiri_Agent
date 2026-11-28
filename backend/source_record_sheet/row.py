@@ -1,8 +1,11 @@
 """A row of a source record sheet: its kind, its values, and the text each cell gets.
 
     配信者 | 日期 | 项目类型 | 闪传链接
-    森野鈴 | 2026/11/5 | 录播 | 今日はのんびり雑談するよ〜（有效至 2026/12/23）⏎ 全部下载 (the link)
+    森野鈴 | 2026/11/5 | 杂谈 录播 | 今日はのんびり雑談するよ〜（有效至 2026/12/23）⏎ 全部下载 (the link)
     森野鈴 | 2026/11/6 | 录播 | 歌枠リレー（有效至 2026/11/20）⏎ 闪传链接 (the link)
+
+项目类型 is the live's subject, one space and the row's kind; the kind alone for a live
+without a subject.
 
 The link cell never shows the address: the address is behind its label. A 录播 row holds
 the short download link or the flash link, whichever the live's message gave; either way it
@@ -52,6 +55,9 @@ class SheetRow:
     # A 录播 row's link is the flash link, not the short download link. A job saved before
     # flash links existed has no such field: it holds a short download link.
     flash: bool = False
+    # The live's subject (直播主题), fixed when the row is told; empty: none. A job saved
+    # before subjects existed has no such field: its row has none.
+    subject: str = ""
 
     @property
     def label(self) -> str:
@@ -63,7 +69,8 @@ class SheetRow:
         first_line = self.title
         if self.expires is not None:
             first_line += f"（有效至 {slashed(datetime.fromtimestamp(self.expires, HONG_KONG).strftime('%Y%m%d'))}）"
-        return {STREAMER: self.streamer, DATE: slashed(self.date), KIND: str(self.kind),
+        kind = f"{self.subject} {self.kind}" if self.subject else str(self.kind)
+        return {STREAMER: self.streamer, DATE: slashed(self.date), KIND: kind,
                 LINK: [Segment(first_line + "\n"), Segment(self.label, self.link)]}
 
 

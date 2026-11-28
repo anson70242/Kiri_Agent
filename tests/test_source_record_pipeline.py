@@ -51,7 +51,7 @@ def test_ready_tells_the_streamer_the_date_the_title_the_messages_link_and_the_s
     assert kinds(sent)[-1] is EventKind.READY
     assert record.told == [("processed", A, {
         "date": "20261110", "title": "title v1", "link": ready(sent).links[0].url, "expires": None,
-        "stream_id": "v1"})]
+        "stream_id": "v1", "subject": ""})]
 
 
 def test_the_link_told_is_the_short_download_link_of_the_message_with_its_expiry(tmp_path):
@@ -106,7 +106,7 @@ def test_a_drive_job_whose_ready_went_out_only_with_its_drive_message_is_told_th
     assert [what for what, _, _ in record.told] == ["processed", "uploaded"]
     assert record.told[:1] == [("processed", A, {
         "date": "20261110", "title": "title v1", "link": ready(sent).links[0].url, "expires": None,
-        "stream_id": "v1"})]
+        "stream_id": "v1", "subject": ""})]
 
 
 def test_each_live_is_told_with_its_own_streamer(tmp_path):
