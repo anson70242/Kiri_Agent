@@ -30,7 +30,8 @@ Rules:
 - Success: a Discord message, then the streamer folder is trimmed to `keep` archives; an
   archive that still has a job in the queue, at any stage, is spared until a later prune.
 - Every stage over: "全部处理完成" (READY), with what the live has and the site's links; the
-  source record sheet is told the 全部下载 link it carries (`source_record`). For
+  source record sheet is told the 全部下载 link it carries (`source_record`), with the
+  archive's subject (also at 网盘上传完成 below; read at each telling, empty when none). For
   a streamer whose gear ticks 自动上传到夸克网盘, when the drive is available and the archive
   has a video, a drive job is queued in the same save. While the live's chat is still in
   the chat retry queue, both READY and the upload wait; then READY goes out, the drive copy
@@ -766,9 +767,10 @@ class AutoDownloader:
         if self.source_record and told:
             s = job.status
             try:
+                archive = Archive.from_video(video)
                 self.source_record.processed(
-                    s.streamer, date=Archive.from_video(video).date_folder, title=s.title or "",
-                    stream_id=s.stream_id or s.url or "", **told)
+                    s.streamer, date=archive.date_folder, title=s.title or "",
+                    stream_id=s.stream_id or s.url or "", subject=archive.subject(), **told)
             except Exception:  # noqa: BLE001 - the sheet is bookkeeping: it never holds up a message
                 log.exception("telling the source record sheet failed: %s", s.streamer.name)
 
@@ -988,8 +990,10 @@ class AutoDownloader:
         if self.source_record and drive_link:
             s = job.status
             try:
-                self.source_record.uploaded(s.streamer, date=Archive.from_video(video).date_folder, title=s.title or "",
-                                            link=drive_link, stream_id=s.stream_id or s.url or "")
+                archive = Archive.from_video(video)
+                self.source_record.uploaded(s.streamer, date=archive.date_folder, title=s.title or "",
+                                            link=drive_link, stream_id=s.stream_id or s.url or "",
+                                            subject=archive.subject())
             except Exception:  # noqa: BLE001 - the sheet is bookkeeping: it never holds up a message
                 log.exception("telling the source record sheet failed: %s", name)
 

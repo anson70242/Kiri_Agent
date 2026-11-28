@@ -33,7 +33,7 @@ def test_an_upload_with_a_drive_link_tells_the_streamer_the_date_the_title_the_m
 
     assert drive_uploaded(sent).links[0].url == DRIVE_LINK
     assert told(record, "uploaded") == [(A, {"date": "20261110", "title": "title v1", "link": DRIVE_LINK,
-                                             "stream_id": "v1"})]
+                                             "stream_id": "v1", "subject": ""})]
     assert [what for what, _, _ in record.told] == ["processed", "uploaded"]
 
 
