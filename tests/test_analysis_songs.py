@@ -10,7 +10,7 @@ import logging
 
 import pytest
 
-from backend.analysis import AnalysisSettings, analyze, is_singing_live
+from backend.analysis import SUBJECT_SYSTEM, AnalysisSettings, analyze, is_singing_live
 from backend.analysis import main as analysis_cli
 from backend.archive import Archive
 
@@ -56,14 +56,18 @@ SCORES = [{"start": s, "score": 5, "reason": "普通", "highlights": [], "top_pi
 
 
 class FakeLLM:
-    """The chat completion: segment calls get `logs` (SEGMENT_LOGS by default), the last
-    call gets the scores."""
+    """The chat completion: segment calls get `logs` (SEGMENT_LOGS by default), the scoring
+    call the scores; the subject call (noted apart, in `subject_calls`) gets a subject."""
 
     def __init__(self, logs=None):
         self.logs = logs or SEGMENT_LOGS
         self.calls: list[list[dict]] = []
+        self.subject_calls: list[list[dict]] = []
 
     def __call__(self, messages):
+        if messages[0]["content"] == SUBJECT_SYSTEM:
+            self.subject_calls.append(messages)
+            return json.dumps({"basis": "歌枠", "subject": "歌回"}, ensure_ascii=False)
         self.calls.append(messages)
         user = messages[-1]["content"]
         if "【本段】" in user:

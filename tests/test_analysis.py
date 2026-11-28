@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from backend.analysis import AnalysisError, AnalysisSettings, analyze, build_segments, chat_levels
+from backend.analysis import SUBJECT_SYSTEM, AnalysisError, AnalysisSettings, analyze, build_segments, chat_levels
 from backend.archive import Archive, Artifact
 
 
@@ -66,14 +66,19 @@ def test_chat_sample_is_capped_and_in_order():
 # ---- analyze(): the whole stream, with a fake LLM ----
 
 class FakeLLM:
-    """Answers segment calls with a topic log and the final call with scores."""
+    """Answers segment calls with a topic log and the scoring call with scores; the subject
+    call (noted apart, in `subject_calls`) gets a subject."""
 
     def __init__(self, scores, bad_first=0):
         self.scores = scores
         self.bad_first = bad_first  # this many garbage replies first
         self.calls: list[list[dict]] = []
+        self.subject_calls: list[list[dict]] = []
 
     def __call__(self, messages):
+        if messages[0]["content"] == SUBJECT_SYSTEM:
+            self.subject_calls.append(messages)
+            return json.dumps({"basis": "土豆", "subject": "土豆"}, ensure_ascii=False)
         self.calls.append(messages)
         if self.bad_first:
             self.bad_first -= 1

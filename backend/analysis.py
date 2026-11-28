@@ -14,7 +14,10 @@ Passes (AutoKiri's clip_highlight, adapted):
 2. One call over the whole stream: every segment's topic log + chat density
    -> a score per segment (relative within the stream), and for segments scoring
    >= 7 the highlights and the best clip.
-3. The table: one row per segment; chat level 高/中/低 from the segment's density rank.
+3. One call over the live's title and every segment's topic log -> the live's subject (a
+   few words: a game's name, 杂谈, 歌回), kept at the table's top level. If that call fails,
+   or its reply holds no subject, the table has none.
+4. The table: one row per segment; chat level 高/中/低 from the segment's density rank.
 """
 
 from __future__ import annotations
@@ -104,6 +107,25 @@ SCORE_SYSTEM = f"""你是 VTuber 切片组的选题负责人。下面是一整�
   "highlights": [{{{{"time": "HH:MM:SS", "type": "...", "title": "..."}}}}],
   "top_pick": {{{{"start": "HH:MM:SS", "end": "HH:MM:SS", "title": "...", "reason": "..."}}}}}}}}]}}}}
 每段一条，start 与输入的段落开始时间相同；低于 {{min_score}} 分的段落 highlights 为 []、top_pick 为 null。"""
+
+SUBJECT_SYSTEM = """你是中文 VTuber 字幕组的录播登记员。根据一场直播的标题和话题日志，写出这场直播的「主题」：几个字说明这场直播是什么内容，登记在录播表里。
+
+先找依据，再写主题：
+- basis：这场直播主要内容的依据，从标题或话题日志里原样抄出的词（游戏名、企划名、歌枠、雑談等）。标题里有就抄标题里的。
+- subject：根据 basis 写的主题。
+
+subject 的规则：
+1. 只写主要内容（占时间最多的那一项），不是句子，不加标点和书名号。2–10 个字。
+2. 游戏写字幕组常用的中文名或通用简称（例：Grand Theft Auto → GTA，Minecraft → 我的世界，Battlefield 6 → 战地6）；没有通用中文名的，照标题里的写法原样写。不写日语假名。
+3. 全程在玩某个游戏时写游戏名，即使大部分时间在边玩边聊天。标题写了游戏名时以标题为准；标题没写时，才从话题日志里明确提到的游戏名判断，看不出是哪个游戏就写「游戏杂谈」。
+4. 完全没有游戏或企划、只是聊天：杂谈，不加修饰（不写「感想杂谈」「深夜杂谈」）。唱歌为主：歌回。
+5. 和其他主播一起（标题有 with、コラボ、对方名字等）：前面加「联动 」，例：联动 我的世界。
+6. 标题写明会员限定（メン限、メンバー限定）：在后面加「会限」，例：杂谈会限。
+7. 这场直播本身是特殊场次时优先写它：三周年、新皮套、生日、初配信、3D披露。只是聊到这些事的不算。
+8. 节目、活动的同时视听：写节目的中文名加「同时视听」。
+规则里的例子只说明写法：subject 里的游戏名必须对应 basis，绝不照抄例子。
+
+只输出 JSON：{"basis": "...", "subject": "..."}"""
 
 SONG_PROMPT = """下面是一场日本 VTuber 歌回的日语字幕（语音识别结果，行首是开始时间；唱歌部分是识别出的歌词，有同音错字，也会漏识别）。
 主播：{streamer}
@@ -302,6 +324,13 @@ def analyze(
                             "the scoring", score_texts, names=(streamer,))
     by_start = {str(x.get("start")): x for x in scored.get("scores") or [] if isinstance(x, dict)}
 
+    subject = ""
+    try:  # never fails the analysis: without a subject, the table is as it would be anyway
+        subject, basis = find_subject(complete, subject_prompt(header, timelines))
+        log.info("analysis %s: subject %r (basis %r)", video.name, subject, basis)
+    except Exception as e:
+        log.warning("analysis %s: no subject: %s", video.name, e)
+
     levels = chat_levels([seg.chat_ratio for seg in segs])
     rows = []
     for seg, tl, level in zip(segs, timelines, levels):
@@ -322,7 +351,8 @@ def analyze(
             "chat_level": level,
         })
 
-    data = {"streamer": streamer, "title": title, "segment_seconds": s.seg_seconds, "rows": rows}
+    data = {"streamer": streamer, "title": title, **({"subject": subject} if subject else {}),
+            "segment_seconds": s.seg_seconds, "rows": rows}
     out = archive.save(Artifact.HIGHLIGHTS, data)
     log.info("analysis done: %s (%d segments)", out.name, len(rows))
     return out
@@ -350,9 +380,33 @@ def segment_digest(seg: Segment, timeline: list[dict[str, Any]], songs: list[Son
     lines = [f"## {hms(seg.start)}–{hms(seg.end)}（弹幕密度为整场平均的 {seg.chat_ratio} 倍）"]
     lines += [f"- [{hms(song.start)}–{hms(song.end)}] [{SONG_TOPIC}] {song.title}（接上段，本段仍在唱这首歌）"
               for song in songs if song.start < seg.start < song.end]
-    lines += [f"- [{e.get('start')}–{e.get('end')}] [{e.get('topic')}] {e.get('title')} {e.get('detail')}"
-              for e in timeline]
+    lines += [entry_line(e) for e in timeline]
     return "\n".join(lines)
+
+
+def entry_line(entry: dict[str, Any]) -> str:
+    """One topic-log entry as the scoring and subject passes read it: time, topic, title, detail."""
+    return (f"- [{entry.get('start')}–{entry.get('end')}] [{entry.get('topic')}] {entry.get('title')} "
+            f"{entry.get('detail')}")
+
+
+# ---- the subject ----
+
+def subject_prompt(header: str, timelines: list[list[dict[str, Any]]]) -> str:
+    """The subject call's input: the header (streamer, title), then every topic-log entry of
+    the live (song entries included), one a line."""
+    return "\n".join([header, "", "[话题日志]", *(entry_line(e) for tl in timelines for e in tl)])
+
+
+def find_subject(complete: Complete, user: str) -> tuple[str, Any]:
+    """One subject call: the live's subject (trimmed) and the basis the model gave for it.
+    AnalysisError when the reply holds no JSON object, or no subject that is a non-empty string."""
+    reply = complete([{"role": "system", "content": SUBJECT_SYSTEM}, {"role": "user", "content": user}])
+    data = parse_json(reply) or {}
+    subject = data.get("subject")
+    if not isinstance(subject, str) or not subject.strip():
+        raise AnalysisError(f"LLM did not return a subject: {reply[:200]!r}")
+    return subject.strip(), data.get("basis")
 
 
 # ---- song entries (singing lives) ----
