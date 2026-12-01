@@ -7,21 +7,33 @@ sometimes only hours after the stream ends.
 
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
+from typing import Any
 
 from backend.archive import Artifact, artifact_name
 
 from .base import ChatNotReady, DownloadError, PlatformDownloader, VideoInfo, outtmpl
+
+log = logging.getLogger(__name__)
+
 
 class YoutubeDownloader(PlatformDownloader):
     platform = "youtube"
     url_re = re.compile(r"(?:^|[/.])(?:youtube\.com|youtu\.be)/", re.I)
 
     def video_format(self) -> str:
-        # Prefer H.264 + AAC in mp4 (what editors handle best), up to max_height.
+        # H.264 + AAC in mp4, up to max_height: Premiere Pro opens neither AV1 nor VP9, and
+        # yt-dlp takes those first when only the container is asked for (AV1 comes in mp4 too).
         h = f"[height<={self.settings.max_height}]" if self.settings.max_height else ""
-        return f"bv*{h}[ext=mp4]+ba[ext=m4a]/b{h}[ext=mp4]/bv*{h}+ba/b{h}/bv*+ba/b"
+        return f"bv*{h}[vcodec^=avc1]+ba[ext=m4a]/bv*{h}[ext=mp4]+ba[ext=m4a]/b{h}[ext=mp4]/bv*{h}+ba/b{h}/bv*+ba/b"
+
+    def video_downloaded(self, raw: dict[str, Any], video: Path) -> None:
+        # The replay offered no H.264 (`video_format`): said in the log only.
+        codec = str(raw.get("vcodec") or "")
+        if codec and not codec.startswith("avc1"):
+            log.warning("video is not H.264 (%s), Premiere Pro will not open it: %s", codec, video.name)
 
     def download_raw_chat(self, info: VideoInfo, out_dir: Path) -> Path:
         path = out_dir / artifact_name(info.stem, Artifact.RAW_CHAT, self.platform)
