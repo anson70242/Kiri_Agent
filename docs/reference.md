@@ -163,6 +163,8 @@ Super Chats / stickers have `sc`); see [chat_clean.py](../backend/downloader/cha
 
 `uv run -m backend.downloader --clean <file>.live_chat.json ...` cleans files downloaded earlier.
 
+- YouTube videos are taken in H.264 (the tallest one up to `download.max_height`), because Premiere Pro opens neither AV1 nor VP9.
+  A replay that offers no H.264 comes down in what it has, and the log warns of it.
 - Members-only / age-restricted: after a failure, the download is retried with cookies, from `download.cookies_file` (`data/youtube_cookies.txt`) first,
   otherwise from `download.cookies_from_browser` (default `firefox`; leave it empty to use none). The server has no browser,
   so it uses the cookie file: see 「YouTube 会限 cookie」 (YouTube cookies) in [docs/deploy.md](deploy.md) (in Chinese).

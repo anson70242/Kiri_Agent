@@ -154,9 +154,10 @@ class PlatformDownloader(ABC):
         opts = self.video_options(outtmpl(out_dir, info.stem))
         if progress:
             opts["progress_hooks"] = [progress]
-        self._ytdlp(info.url, opts)
+        raw = self._ytdlp(info.url, opts)
         if not path.exists():
             raise DownloadError(f"yt-dlp finished but {path.name} is missing")
+        self.video_downloaded(raw, path)
         return path
 
     def download_chat(self, info: VideoInfo, out_dir: Path) -> Path:
@@ -187,6 +188,9 @@ class PlatformDownloader(ABC):
         """yt-dlp format: best up to `max_height`, falling back to plain best."""
         h = f"[height<={self.settings.max_height}]" if self.settings.max_height else ""
         return f"bv*{h}+ba/b{h}/bv*+ba/b"
+
+    def video_downloaded(self, raw: dict[str, Any], video: Path) -> None:
+        """Called with yt-dlp's result once the video is on disk. Nothing here."""
 
     def add_cookies(self, ydl: yt_dlp.YoutubeDL) -> None:
         """Put platform auth cookies into a fresh YoutubeDL."""
