@@ -9,7 +9,8 @@ QQ has no "list my groups" API: a group's openid only arrives in events. So:
   group that sends it everything ("接收所有消息"). Both are handled alike: after a group's
   first mention, the mention's first word is a command (`COMMANDS`): 订阅 (the status,
   for the group owner / admins only, so not every member can make the bot repeat it) or
-  帮助 (the commands, for anyone); anything else gets the help.
+  帮助 (the commands, for anyone). A mention that is no command is not answered: members
+  mention the bot in their chat (a reply to one of its messages mentions it too).
 - Any other message is never answered and registers nothing. Nothing of a message's text
   is logged: in a group that sends everything, that is the members' chat.
 - Every `file` attachment of a group message, mentioned or not, is handed to the group-files
@@ -149,7 +150,9 @@ class QQGateway:
             log.info("qq: group %s registered", g.get("name") or group)
             await self._reply(group, self.status_text(g), msg_id=d.get("id"))
             return
-        command = COMMANDS.get(command_word(d.get("content"))) or COMMANDS[HELP]
+        command = COMMANDS.get(command_word(d.get("content")))
+        if not command:
+            return  # the members' chat, not a question to the bot
         role = (d.get("author") or {}).get("member_role")
         if command.admins_only and role not in ("owner", "admin"):
             return  # anyone may @ the bot; not everyone may make it repeat a long answer
