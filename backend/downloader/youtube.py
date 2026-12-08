@@ -14,14 +14,28 @@ from typing import Any
 
 from backend.archive import Artifact, artifact_name
 
-from .base import ChatNotReady, DownloadError, PlatformDownloader, VideoInfo, outtmpl
+from .base import ChatNotReady, DownloadError, PlatformDownloader, ReplayNotReady, VideoInfo, outtmpl
 
 log = logging.getLogger(__name__)
+
+# What YouTube answers for a live that has ended while its replay is not out yet. yt-dlp
+# gives it as an error, where a read that gets further answers `post_live`; from the server
+# it is what the read with cookies gets, after the "not a bot" wall stopped the one without
+# (seen in the server's log, yt-dlp 2026.11.04, 2026-12-08).
+LIVE_ENDED = "This live event has ended"
 
 
 class YoutubeDownloader(PlatformDownloader):
     platform = "youtube"
     url_re = re.compile(r"(?:^|[/.])(?:youtube\.com|youtu\.be)/", re.I)
+
+    def info(self, url: str) -> VideoInfo:
+        try:
+            return super().info(url)
+        except DownloadError as e:
+            if LIVE_ENDED in str(e):
+                raise ReplayNotReady(str(e)) from e
+            raise
 
     def video_format(self) -> str:
         # H.264 + AAC in mp4, up to max_height: Premiere Pro opens neither AV1 nor VP9, and

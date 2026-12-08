@@ -196,12 +196,14 @@ When the monitor decides a live has ended (by the same rules as the Discord 下�
 the replay is queued for download (video up to `download.max_height`, default 1080p, plus chat).
 The web server or `uv run -m backend.monitor` runs the queue. See [auto.py](../backend/downloader/auto.py).
 
-- Not ready yet (YouTube still processing, Twitch replay not listed yet): retried every `download.auto.retry_minutes` (15) minutes,
+- Not ready yet (YouTube still processing, also when YouTube answers "This live event has ended"; Twitch replay not listed yet): retried every `download.auto.retry_minutes` (15) minutes,
   for up to `give_up_hours` (48) hours, then the failure is reported on Discord.
 - TwitCasting replay not published: if the live lasted 5 minutes or more (or has no start time), one 「回放未公开」 (replay not published) notification is sent, then the download is retried at the interval above;
   if the replay is published in the meantime, it is downloaded as usual. If it is still not published after `give_up_hours`, the program gives up quietly, without reporting a failure. For a live shorter than 5 minutes, no notification is sent and the program gives up at once.
 - Other failures (expired cookies, deleted video, network) are retried `max_errors` (3) times, then reported on Discord;
-  when the failure looks like expired cookies, the message includes a hint.
+  when the failure looks like expired cookies, the message includes a hint. The hint goes by the error of the last try (the one with cookies,
+  when there was one): YouTube's "Sign in to confirm you're not a bot" on the try without cookies alone says nothing about the cookies,
+  and gets no hint when the cookies got past it.
 - Success: the Discord message (and the one to subscribed QQ groups) includes the file size, the chat status, and a link to this archive's page on the site (only when `SITE_URL` is set in the server's `.env`, for example `https://<IP>` once the site is public). Then only `keep` archives are kept in this streamer's folder
   (settable per streamer, default `download.auto.keep` = 6), oldest deleted first. If deleting old archives fails (for example, a file is open in another program),
   the new archive is processed as usual, and Discord gets a separate 「旧录播没能删除」 (old archives could not be deleted) alert (a QQ group receives it only if that type is ticked on the 通知 page).

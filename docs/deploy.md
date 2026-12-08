@@ -170,7 +170,11 @@ docker compose exec kiri /app/.venv/bin/python -m backend.downloader --info <会
 
 能印出标题就是成功。日志里出现 `retrying with cookies file youtube_cookies.txt` 表示用到了这份 cookie。
 
-**失效了怎么办**：报错里有 `Sign in`、`members-only` 或 `This content isn't available`，就照上面重新导出一份，覆盖旧文件。
+**失效了怎么办**：看报错里 `with cookies file youtube_cookies.txt:` 后面那一段（带 cookie 那次的结果）。
+那一段有 `Sign in`、`members-only` 或 `This content isn't available`，就照上面重新导出一份，覆盖旧文件。
+
+只有前一段（不带 cookie 那次）出现 `Sign in to confirm you're not a bot`，是 YouTube 偶尔要求服务器的 IP 做人机验证，不是 cookie 失效：
+带 cookie 那次能过去，就说明 cookie 还有效。
 
 - 这份 cookie 等于账号登录态，不要提交到 git，也不要发给别人。
 - 用账号跑 yt-dlp 有被 YouTube 封号的风险，下载频率别太高；能接受的话用小号开会员。

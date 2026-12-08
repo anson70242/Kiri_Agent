@@ -15,7 +15,7 @@ dependencies = [
     "segno>=1.6.6",
     "uvicorn>=0.54.0",
     "websockets>=16.1.1",
-    "yt-dlp[default,deno]>=2026.11.4.232659.dev0",
+    "yt-dlp[default,deno]>=2026.12.3.232933.dev0",
 ]
 
 [dependency-groups]

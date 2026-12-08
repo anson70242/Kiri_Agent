@@ -39,6 +39,11 @@ class ReplayUnpublished(DownloadError):
     TwitCasting the streamer chooses). Neither "not ready yet" nor a failure."""
 
 
+class ReplayNotReady(DownloadError):
+    """The platform has not put the replay of a finished live out yet, and reading it fails
+    (YouTube can take hours after a long live). Worth waiting for, not a failure."""
+
+
 class ChatNotReady(DownloadError):
     """Chat replay isn't available yet but may appear later (YouTube processes it for
     hours after a stream ends). `download()` queues these for retry."""
@@ -278,7 +283,7 @@ class PlatformDownloader(ABC):
             try:
                 return self._run_ytdlp(url, opts | cookie_opts, download)
             except YtdlpError as e2:
-                raise DownloadError(f"{first} | with {label}: {clean_error(e2)}") from e2
+                raise DownloadError(f"{first}{COOKIE_RETRY}{label}: {clean_error(e2)}") from e2
 
     def cookie_source(self) -> tuple[str, dict[str, Any]] | None:
         """yt-dlp options for the cookie retry: cookies file first, then browser."""
@@ -320,6 +325,18 @@ def outtmpl(out_dir: Path, stem: str) -> Path:
 def norm(channel: str) -> str:
     """Comparable form of a channel id: decoded, no leading @, lowercase."""
     return unquote(channel).strip().lstrip("@").lower()
+
+
+# Joins the two errors of a download that failed, and failed again with cookies (`_ytdlp`).
+COOKIE_RETRY = " | with "
+
+
+def last_try_error(error: str) -> tuple[str, bool]:
+    """The error of a failed download's last try, and whether that try was the one with
+    cookies: only it says why the download failed, the first error is what the cookies
+    were tried against."""
+    _, retried, rest = error.partition(COOKIE_RETRY)
+    return (rest.partition(": ")[2], True) if retried else (error, False)
 
 
 def clean_error(e: Exception) -> str:

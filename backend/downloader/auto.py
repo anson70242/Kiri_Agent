@@ -106,7 +106,8 @@ from backend.notify import EventKind, Link, LiveNotifier, StreamEvent, load_noti
 from backend.state_file import StateFile, expect_list
 
 from . import REPO_ROOT, download, downloader_for, load_settings
-from .base import DownloadError, DownloadResult, DownloadSettings, ReplayUnpublished
+from .base import (DownloadError, DownloadResult, DownloadSettings, ReplayNotReady, ReplayUnpublished,
+                   last_try_error)
 from .pending import PendingChats
 
 if TYPE_CHECKING:
@@ -117,6 +118,9 @@ log = logging.getLogger(__name__)
 NOT_READY = ("is_live", "is_upcoming", "post_live")
 STAGES = ("download", "transcribe", "analyze", "translate", "upload", "drive", "flash")
 AUTH_HINTS = ("member", "sign in", "cookie", "login", "subscriber", "private")
+# In YouTube's "Sign in to confirm you're not a bot": it stops a server's address now and
+# then, whoever asks, and says nothing about the cookies unless they were sent too.
+BOT_WALL = "not a bot"
 # A live shorter than this whose replay is not published is dropped without a word: test
 # lives and the fragments a dropped connection leaves.
 SHORT_LIVE = 5 * 60
@@ -495,6 +499,8 @@ class AutoDownloader:
                 return Outcome("error", err, result)
         except ReplayUnpublished as e:
             return Outcome("unpublished", str(e))
+        except ReplayNotReady as e:
+            return Outcome("wait", str(e))
         except DownloadError as e:
             return Outcome("error", str(e))
         except Exception as e:  # noqa: BLE001 - a bug or a surprise: one failed attempt, not a stuck job
@@ -1389,11 +1395,20 @@ def failure_detail(job: Job, settings: DownloadSettings) -> str:
         elif "not supported" in error:
             text += "\n不支持有合言葉（密码）或会员限定的 TwitCasting 直播。"
         return text
-    if any(h in error for h in AUTH_HINTS):
-        if job.status.streamer.platform == "twitch":
+    if job.status.streamer.platform == "twitch":
+        if any(h in error for h in AUTH_HINTS):
             text += "\n可能需要更新服务器 `.env` 里的 `TWITCH_OAUTH`。"
+        return text
+    last, with_cookies = last_try_error(error)
+    if BOT_WALL in last:
+        if with_cookies:  # cookies that still hold get past the wall
+            text += ("\n服务器的 IP 被 YouTube 要求人机验证，带 cookie 重试也被拦：可能是 cookies 过期，"
+                     "更新服务器上的 `data/youtube_cookies.txt`（见 docs/deploy.md）。")
         else:
-            text += "\n可能是 cookies 过期：更新服务器上的 `data/youtube_cookies.txt`（见 docs/deploy.md）。"
+            text += ("\n服务器的 IP 被 YouTube 要求人机验证，服务器上没有 cookie 可以带着重试："
+                     "放一份 `data/youtube_cookies.txt`（见 docs/deploy.md）。")
+    elif any(h in last for h in AUTH_HINTS):
+        text += "\n可能是 cookies 过期：更新服务器上的 `data/youtube_cookies.txt`（见 docs/deploy.md）。"
     return text
 
 
