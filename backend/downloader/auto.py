@@ -106,7 +106,7 @@ from backend.notify import EventKind, Link, LiveNotifier, StreamEvent, load_noti
 from backend.state_file import StateFile, expect_list
 
 from . import REPO_ROOT, download, downloader_for, load_settings
-from .base import DownloadError, DownloadResult, DownloadSettings, ReplayUnpublished
+from .base import DownloadError, DownloadResult, DownloadSettings, ReplayNotReady, ReplayUnpublished
 from .pending import PendingChats
 
 if TYPE_CHECKING:
@@ -495,6 +495,8 @@ class AutoDownloader:
                 return Outcome("error", err, result)
         except ReplayUnpublished as e:
             return Outcome("unpublished", str(e))
+        except ReplayNotReady as e:
+            return Outcome("wait", str(e))
         except DownloadError as e:
             return Outcome("error", str(e))
         except Exception as e:  # noqa: BLE001 - a bug or a surprise: one failed attempt, not a stuck job

@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 import pytest
+from yt_dlp.utils import DownloadError as YtdlpError
 
 from backend.archive import Archive, Artifact
 from backend.downloader import auto as auto_mod
@@ -408,6 +409,46 @@ def test_attempt_not_ready(tmp_path, monkeypatch, status, vod, kind):
     monkeypatch.setattr(auto_mod, "downloader_for", lambda *a: FakeDL(status, vod))
     ad.on_ended(ended())
     assert ad.attempt(ad.next_due()).kind == kind
+
+
+class UnprocessedYtdlp:
+    """Stands in for yt_dlp.YoutubeDL at a YouTube live that has ended and whose replay is
+    not out yet.
+
+    Modeled: reading it fails with "This live event has ended."; a read without cookies
+    can fail at YouTube's "not a bot" wall instead, and the read with cookies then gets
+    the first message (both read in the server's log, yt-dlp 2026.11.04, 2026-12-08).
+    Not modeled: a read that answers `post_live` (FakeDL does), the download itself.
+    """
+
+    walled = False  # YouTube stops a read without cookies at its "not a bot" wall
+
+    def __init__(self, opts: dict):
+        self.opts = opts
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def extract_info(self, url: str, download: bool = True) -> dict:
+        if self.walled and "cookiefile" not in self.opts:
+            raise YtdlpError("ERROR: [youtube] v1: Sign in to confirm you’re not a bot. This helps protect "
+                             "our community. Use --cookies-from-browser or --cookies for the authentication.")
+        raise YtdlpError("ERROR: [youtube] v1: This live event has ended.")
+
+
+@pytest.mark.parametrize("walled", [True, False])
+def test_a_replay_youtube_has_not_put_out_yet_is_waited_for(tmp_path, monkeypatch, walled):
+    ad, _, _ = make(tmp_path)
+    ad.settings.cookies_file = tmp_path / "youtube_cookies.txt"
+    ad.settings.cookies_file.write_text("# Netscape HTTP Cookie File\n")
+    monkeypatch.setattr(UnprocessedYtdlp, "walled", walled)
+    monkeypatch.setattr("yt_dlp.YoutubeDL", UnprocessedYtdlp)
+    monkeypatch.setattr(auto_mod, "downloader_for", lambda *a: YoutubeDownloader(ad.settings))
+    ad.on_ended(ended())
+    assert ad.attempt(ad.next_due()).kind == "wait"
 
 
 def test_attempt_downloads_and_prunes(tmp_path, monkeypatch):

@@ -39,6 +39,11 @@ class ReplayUnpublished(DownloadError):
     TwitCasting the streamer chooses). Neither "not ready yet" nor a failure."""
 
 
+class ReplayNotReady(DownloadError):
+    """The platform has not put the replay of a finished live out yet, and reading it fails
+    (YouTube can take hours after a long live). Worth waiting for, not a failure."""
+
+
 class ChatNotReady(DownloadError):
     """Chat replay isn't available yet but may appear later (YouTube processes it for
     hours after a stream ends). `download()` queues these for retry."""
