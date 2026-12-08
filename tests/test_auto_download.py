@@ -92,6 +92,38 @@ def test_errors_give_up_after_max_with_cookie_hint(tmp_path):
     assert "3 次" in sent[0].detail and "cookies" in sent[0].detail
 
 
+# YouTube's "not a bot" wall, as yt-dlp words it (read in the server's log, 2026-12-08).
+BOT_WALL = "[youtube] v1: Sign in to confirm you’re not a bot. This helps protect our community."
+
+
+def failure_message(tmp_path, error: str) -> str:
+    """What the failure message says when a download is given up on with `error`."""
+    ad, clock, sent = make(tmp_path)
+    ad.on_ended(ended())
+    for _ in range(3):
+        ad.finish(ad.next_due(), Outcome("error", error))
+        clock.t += 900
+    [event] = sent
+    assert event.kind is EventKind.DOWNLOAD_FAILED
+    return event.detail
+
+
+def test_a_failure_past_the_bot_wall_is_not_put_down_to_the_cookies(tmp_path):
+    detail = failure_message(tmp_path, f"{BOT_WALL} | with cookies file youtube_cookies.txt: [youtube] v1: Video unavailable")
+    assert "Video unavailable" in detail
+    assert "cookies 过期" not in detail and "人机验证" not in detail
+
+
+def test_a_failure_at_the_bot_wall_with_cookies_too_names_the_wall_and_the_cookies(tmp_path):
+    detail = failure_message(tmp_path, f"{BOT_WALL} | with cookies file youtube_cookies.txt: {BOT_WALL}")
+    assert "人机验证" in detail and "cookies 过期" in detail and "youtube_cookies.txt" in detail
+
+
+def test_a_failure_at_the_bot_wall_with_no_cookies_to_try_asks_for_a_cookies_file(tmp_path):
+    detail = failure_message(tmp_path, BOT_WALL)
+    assert "人机验证" in detail and "cookies 过期" not in detail and "youtube_cookies.txt" in detail
+
+
 def test_done_sends_success_and_removes_job(tmp_path):
     ad, _, sent = make(tmp_path)
     ad.on_ended(ended())
