@@ -622,7 +622,7 @@ requires-dist = [
     { name = "segno", specifier = ">=1.6.6" },
     { name = "uvicorn", specifier = ">=0.54.0" },
     { name = "websockets", specifier = ">=16.1.1" },
-    { name = "yt-dlp", extras = ["default", "deno"], specifier = ">=2026.11.4.232659.dev0" },
+    { name = "yt-dlp", extras = ["default", "deno"], specifier = ">=2026.12.3.232933.dev0" },
 ]
 
 [package.metadata.requires-dev]
@@ -1086,11 +1086,11 @@ wheels = [
 
 [[package]]
 name = "yt-dlp"
-version = "2026.11.4.232659.dev0"
+version = "2026.12.3.232933.dev0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/4f/b8/619de39deebbe9b5f711e23a2a2c774bea47b829b4cfbac4c0395834da71/yt_dlp-2026.11.4.232659.dev0.tar.gz", hash = "sha256:b3185c6c5343a072fb181ebe127459f4bef18c7865e543aeb8ff4bd245e9581b", size = 3049519, upload-time = "2026-11-04T23:31:50.252Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4e/c5/c397762d2b718a4e0957a3671df2bb7617602dc8f018e9e589704945b34b/yt_dlp-2026.12.3.232933.dev0.tar.gz", hash = "sha256:5adca6fabec004fefa0dc4c47919414c9a46bdd325f03362856645e7e8340fcd", size = 3056403, upload-time = "2026-12-03T23:34:06.765Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1c/64/ce238169007852276d6dd965d709a974c0d0c6c4e846d70eb3dffbc5646a/yt_dlp-2026.11.4.232659.dev0-py3-none-any.whl", hash = "sha256:8623aa358f20d513dc5ae4bcf2cbeea229a7b84b59c9f4e0d10f8fb1a6feba61", size = 3186452, upload-time = "2026-11-04T23:31:47.641Z" },
+    { url = "https://files.pythonhosted.org/packages/2d/b0/779aad680f1fad16adc218d4704c8e85495f1a56a77b8eb274623ee13019/yt_dlp-2026.12.3.232933.dev0-py3-none-any.whl", hash = "sha256:88172af7ec082f53c563b5fa2631350e61a4e7446d89e9c37f54d6c07d0af5da", size = 3189240, upload-time = "2026-12-03T23:34:04.299Z" },
 ]
 
 [package.optional-dependencies]
