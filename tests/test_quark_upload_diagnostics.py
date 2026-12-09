@@ -125,3 +125,15 @@ def test_another_failure_is_not_put_down_to_a_traffic_peak(tmp_path, cli, local)
         drive(tmp_path).put_file(local, FOLDER)
 
     assert str(failed.value) == "空间不足（32003）"
+
+
+def test_the_clis_trace_bookkeeping_does_not_push_the_useful_lines_out(tmp_path, cli, local, caplog):
+    # After a failure the CLI prints some twenty lines of its trace reporting (seen on the server, 2026-12-09).
+    trace = ["[DEBUG][TraceManager] TraceManager setGlobalVars: global.dim_3=371dfb, tracer=cli_command_wild",
+             "[DEBUG][TraceManager] TraceManager accessToken cached",
+             "[DEBUG][TraceManager] Span started: cli_upload (tracer=cli_command_wild)"] * 20
+
+    log = failing_put(tmp_path, cli, local, caplog, VERBOSE + ["[ERROR] ACK timeout for batch 0 (>60000ms)"] + trace)
+
+    assert "PUT chunk done: status=200, 98803ms, 59.3KB/s" in log and "[ERROR] ACK timeout for batch 0" in log
+    assert "TraceManager" not in log

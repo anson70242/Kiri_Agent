@@ -145,6 +145,9 @@ PART_TOO_SLOW = "ACK timeout for batch"
 
 # How many of the CLI's last lines a failed upload leaves in the log, and how long a line may be.
 CLI_LAST_LINES = 40
+# Marks the lines of the CLI's own trace reporting, which are not kept: it prints some twenty
+# of them after a failure, enough to push the lines about the upload out (seen 2026-12-09).
+CLI_TRACE = "[TraceManager]"
 CLI_LINE_LENGTH = 300
 COLOUR_RE = re.compile(r"\x1b\[[0-9;]*m")
 # A run of letters and digits this long is an id, a hash, a token or a signature.
@@ -500,9 +503,14 @@ class Quark:
                     file_ids.append(str(data["fileId"]))
 
         said: deque[str] = deque(maxlen=CLI_LAST_LINES)
+
+        def keep(text: str) -> None:
+            if CLI_TRACE not in text:
+                said.append(text)
+
         try:
             data = self._call(["upload", str(local), "--parent-fid", folder_id, "--verbose"],
-                              on_object=note, on_other=said.append)
+                              on_object=note, on_other=keep)
         except (DriveFailed, DriveAuthorizationLapsed) as e:
             if said and isinstance(e, DriveFailed):
                 log.warning("upload of %s to the drive failed (%s); the CLI's last %d lines:\n%s",
