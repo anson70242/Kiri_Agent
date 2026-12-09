@@ -369,7 +369,7 @@ Then a drive link is made: a Quark share address with its extraction code inside
   was not through in 60 seconds, so the way from the server to the drive's storage carried less than about 70 KB/s. Seen in the evening (2026-12-09: a quarter of the packets lost,
   59 KB/s); it passes by itself. The same goes for a group file.
 - Every upload runs with the CLI's `--verbose`, and a failed one (a drive copy or a group file) leaves the CLI's last 40 lines in the service's log
-  (`upload of … to the drive failed … the CLI's last N lines:`): they give each request's time and speed. Addresses, ids and tokens are left out of them.
+  (`upload of … to the drive failed … the CLI's last N lines:`): they give each request's time and speed. Addresses, ids and tokens are left out of them, and so are the lines of the CLI's own trace reporting (`[TraceManager]`).
 - An archive is not deleted from the server until its drive copy is uploaded or given up on.
 - The program never deletes or replaces anything on the drive. A zip whose name is already in the folder is neither built nor uploaded again.
 - When the drive's authorization lapses, the owner gets ⚠️ 「网盘授权失效」 (drive authorization lapsed) with the command to run; uploads wait up to 72 hours for it.
