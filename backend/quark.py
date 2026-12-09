@@ -137,6 +137,12 @@ def _without_addresses(msg: Any) -> str:
     return ADDRESS_RE.sub("（链接略）", str(msg or "")).strip()
 
 
+# In the CLI's "ACK timeout for batch N (>60000ms)": one part of an upload (4 MB) was not
+# through in 60 seconds, so the way to the drive's storage carried less than about 70 KB/s.
+# Seen when it lost a quarter of its packets in the evening (2026-12-09: 59 KB/s measured,
+# the rest of the server's network fine), so the failure is told as a likely traffic peak.
+PART_TOO_SLOW = "ACK timeout for batch"
+
 # How many of the CLI's last lines a failed upload leaves in the log, and how long a line may be.
 CLI_LAST_LINES = 40
 CLI_LINE_LENGTH = 300
@@ -502,6 +508,8 @@ class Quark:
                 log.warning("upload of %s to the drive failed (%s); the CLI's last %d lines:\n%s",
                             local.name, e, len(said), "\n".join(map(_fit_for_log, said)))
             self._forget_upload(local.name, records)
+            if isinstance(e, DriveFailed) and PART_TOO_SLOW in str(e):
+                raise DriveFailed(f"疑似流量高峰：{e}") from e
             raise
         fids = data.get("fids")
         return file_ids[-1] if file_ids else str(fids[0]) if isinstance(fids, list) and fids else ""

@@ -106,3 +106,22 @@ def test_the_upload_runs_with_the_clis_verbose_and_a_good_one_logs_none_of_it(tm
     assert cli.commands()[-1] == ["upload", str(local), "--parent-fid", FOLDER_ID, "--verbose"]
     assert "PUT chunk done" not in caplog.text and "TraceManager" not in caplog.text
 
+
+# ---- a traffic peak ----
+
+def test_an_upload_too_slow_for_the_cli_fails_as_a_likely_traffic_peak(tmp_path, cli, local):
+    cli.answers["upload"] = TIMED_OUT  # the CLI's words on 2026-11-19 (batch 900) and 2026-12-09 (batch 0)
+
+    with pytest.raises(DriveFailed) as failed:
+        drive(tmp_path).put_file(local, FOLDER)
+
+    assert str(failed.value) == "疑似流量高峰：ACK timeout for batch 0 (>60000ms)（-1）"
+
+
+def test_another_failure_is_not_put_down_to_a_traffic_peak(tmp_path, cli, local):
+    cli.answers["upload"] = upload_failed(32003, "空间不足")
+
+    with pytest.raises(DriveFailed) as failed:
+        drive(tmp_path).put_file(local, FOLDER)
+
+    assert str(failed.value) == "空间不足（32003）"
