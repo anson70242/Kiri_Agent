@@ -365,6 +365,8 @@ Then a drive link is made: a Quark share address with its extraction code inside
   A QQ group gets that message only when it ticks 「网盘上传完成」 on the 通知 page.
 - If the first attempt fails, ❗ 「网盘上传失败」 (drive upload failed) says so; the upload is retried in the background,
   and 「网盘上传完成」 follows when it gets through.
+- Every upload runs with the CLI's `--verbose`, and a failed one (a drive copy or a group file) leaves the CLI's last 40 lines in the service's log
+  (`upload of … to the drive failed … the CLI's last N lines:`): they give each request's time and speed. Addresses, ids and tokens are left out of them.
 - An archive is not deleted from the server until its drive copy is uploaded or given up on.
 - The program never deletes or replaces anything on the drive. A zip whose name is already in the folder is neither built nor uploaded again.
 - When the drive's authorization lapses, the owner gets ⚠️ 「网盘授权失效」 (drive authorization lapsed) with the command to run; uploads wait up to 72 hours for it.

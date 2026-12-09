@@ -76,7 +76,7 @@ def test_a_drive_copy_is_uploaded_into_the_folder_made_from_the_top_of_the_drive
     assert cli.commands() == [
         ["create-folder", "--dir-path", "录播/森野鈴", "--parent-fid", "0"],
         ["browse", "--parent-fid", FOLDER_ID, "--all"],
-        ["upload", cli.commands()[2][1], "--parent-fid", FOLDER_ID],
+        ["upload", cli.commands()[2][1], "--parent-fid", FOLDER_ID, "--verbose"],
         cli.commands()[3],
     ]
     assert seen["name"] == ZIP and f"{STEM}.highlights.xlsx" in seen["names"]

@@ -68,7 +68,7 @@ def test_a_local_file_is_uploaded_under_its_name_into_the_folder_made_from_the_t
     assert path == f"{FOLDER}/{NAME}"
     assert cli.commands() == [
         ["create-folder", "--dir-path", FOLDER, "--parent-fid", "0"],
-        ["upload", str(local), "--parent-fid", FOLDER_ID],
+        ["upload", str(local), "--parent-fid", FOLDER_ID, "--verbose"],
     ]
     assert seen == {"name": NAME, "text": "[Script Info]\n"}
 

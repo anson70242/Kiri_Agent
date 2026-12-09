@@ -49,6 +49,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections import deque
 from collections.abc import AsyncIterator, Callable, Iterable, Iterator
 from contextlib import AbstractContextManager, asynccontextmanager, contextmanager, nullcontext
 from dataclasses import dataclass, replace
@@ -136,15 +137,34 @@ def _without_addresses(msg: Any) -> str:
     return ADDRESS_RE.sub("（链接略）", str(msg or "")).strip()
 
 
-def _objects(lines: Iterable[str]) -> Iterator[dict[str, Any]]:
-    """The output lines that are JSON objects with a `type`; every other line is ignored."""
+# How many of the CLI's last lines a failed upload leaves in the log, and how long a line may be.
+CLI_LAST_LINES = 40
+CLI_LINE_LENGTH = 300
+COLOUR_RE = re.compile(r"\x1b\[[0-9;]*m")
+# A run of letters and digits this long is an id, a hash, a token or a signature.
+LONG_RUN_RE = re.compile(r"[A-Za-z0-9_+/=-]{24,}")
+
+
+def _fit_for_log(text: str) -> str:
+    """One of the CLI's `--verbose` lines fit for the log: no colours, no addresses (they
+    carry signatures and the device id), no long run of letters and digits (ids, tokens,
+    signatures), and not longer than CLI_LINE_LENGTH."""
+    text = LONG_RUN_RE.sub("（略）", _without_addresses(COLOUR_RE.sub("", text)))
+    return text if len(text) <= CLI_LINE_LENGTH else text[:CLI_LINE_LENGTH] + "…"
+
+
+def _objects(lines: Iterable[str], other: Callable[[str], None] | None = None) -> Iterator[dict[str, Any]]:
+    """The output lines that are JSON objects with a `type`; every other line goes to
+    `other`, or is ignored."""
     for text in lines:
         try:
             obj = json.loads(text)
         except ValueError:
-            continue
+            obj = None
         if isinstance(obj, dict) and "type" in obj:
             yield obj
+        elif other:
+            other(text)
 
 
 @dataclass(frozen=True)
@@ -451,7 +471,11 @@ class Quark:
         file's id ("" when the CLI gave none). The caller holds the turn: the wait for it was
         before any CLI run, so it never counts against the watchdog. After a failed upload
         its task record is deleted (`upload resume` is never used: it sends the whole file
-        again), still in the turn."""
+        again), still in the turn.
+
+        It runs with the CLI's `--verbose`: the lines that adds (to stderr, beside the JSON
+        ones) give each request's time and speed, and the last of them go to the log when
+        the upload fails, the only trace of why (`_fit_for_log`)."""
         self._turns.advanced(0, None)  # a turn may hold several uploads: this one starts at 0
         records: list[str] = []
         file_ids: list[str] = []
@@ -469,9 +493,14 @@ class Quark:
                 if data.get("fileId"):
                     file_ids.append(str(data["fileId"]))
 
+        said: deque[str] = deque(maxlen=CLI_LAST_LINES)
         try:
-            data = self._call(["upload", str(local), "--parent-fid", folder_id], on_object=note)
-        except (DriveFailed, DriveAuthorizationLapsed):
+            data = self._call(["upload", str(local), "--parent-fid", folder_id, "--verbose"],
+                              on_object=note, on_other=said.append)
+        except (DriveFailed, DriveAuthorizationLapsed) as e:
+            if said and isinstance(e, DriveFailed):
+                log.warning("upload of %s to the drive failed (%s); the CLI's last %d lines:\n%s",
+                            local.name, e, len(said), "\n".join(map(_fit_for_log, said)))
             self._forget_upload(local.name, records)
             raise
         fids = data.get("fids")
@@ -494,10 +523,12 @@ class Quark:
             log.warning("could not delete the task record of a failed upload of %s: %s", name, e)
 
     def _run(self, args: list[str], cwd: Path | None = None,
-             on_object: Callable[[dict[str, Any]], None] | None = None) -> dict[str, Any]:
+             on_object: Callable[[dict[str, Any]], None] | None = None,
+             on_other: Callable[[str], None] | None = None) -> dict[str, Any]:
         """Run the CLI with `args` and return its last `result` object. Every object read
-        goes to `on_object` as it comes. Raises DriveFailed when the run gave no result, or
-        was killed after `idle_timeout` seconds without a progress line."""
+        goes to `on_object` as it comes, every other line to `on_other`. Raises DriveFailed
+        when the run gave no result, or was killed after `idle_timeout` seconds without a
+        progress line."""
         # The CLI refuses to run outside an AI agent host it recognises; this marker says it
         # is one. Deliberate and accepted by the owner: see
         # docs/adr/0001-quark-drive-through-the-official-agent-cli.md. Only the subprocess gets it.
@@ -517,7 +548,7 @@ class Quark:
             threading.Thread(target=watchdog, daemon=True).start()
             last = None
             try:
-                for obj in _objects(process):
+                for obj in _objects(process, on_other):
                     if obj["type"] == "progress":
                         last_progress = time.monotonic()
                     elif obj["type"] == "result":
