@@ -109,7 +109,8 @@ def create_app(config: Path, interval: float | None = None, dev: bool = False,
     # Group files to the drive: the gateway hands them over. The drive is the service's one
     # (None: files are ignored, with a warning); its state files sit beside the QQ groups
     # file, local copies on the downloads volume; failed files are retried with the pipeline's
-    # interval and maximum of errors. The group is told through the QQ bot, the owner
+    # interval and maximum of errors, then three more times three hours apart
+    # (group_files/failures.py). The group is told through the QQ bot, the owner
     # through the operator alert.
     group_files = GroupFileKeeper(
         notifier.qq.groups, drive,

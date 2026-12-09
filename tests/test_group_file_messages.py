@@ -146,9 +146,9 @@ def test_a_failure_is_told_at_the_first_error_and_at_the_give_up_and_alerted_bot
     t = Told(tmp_path)
     t.s.drive.error = DriveFailed("网盘空间不足")
     t.post("【待校】第3话.ass", msg_id="MSG7")
-    for _ in range(3):  # the maximum of errors
+    for _ in range(6):  # three quick tries, then three slow ones
         t.settle()
-        t.s.clock.t += INTERVAL
+        t.s.clock.t += 3 * 3600  # the longest wait between two tries
 
     assert t.qq.sent() == [
         (GROUP, text("❗ 群文件上传网盘失败", "【待校】第3话.ass", "网盘空间不足", "稍后自动重试"), "MSG7"),
