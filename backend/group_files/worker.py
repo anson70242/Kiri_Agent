@@ -40,7 +40,7 @@ from backend.drive import DriveAuthorizationLapsed, DriveProgress
 from backend.quark import RunningUpload, UploadKind
 
 from .download import AddressRefused, fetch
-from .failures import after_failure
+from .failures import SLOW_RETRIES, SLOW_RETRY_INTERVAL, after_failure
 from .jobs import GroupFileJob, GroupFileJobs, next_due, next_to_download, next_to_upload, state_files
 from .naming import drive_name, file_name
 from .record import GroupFileUploads, Upload
@@ -97,7 +97,8 @@ class GroupFileKeeper:
     def __init__(self, groups: QQGroups, drive: GroupFileDrive | None, *, temp: Path,
                  client: httpx.AsyncClient | None = None, clock: Callable[[], float] = time.time,
                  report: GroupFileReport | None = None,
-                 retry_interval: float = RETRY_INTERVAL, max_errors: int = MAX_ERRORS) -> None:
+                 retry_interval: float = RETRY_INTERVAL, max_errors: int = MAX_ERRORS,
+                 slow_retries: int = SLOW_RETRIES, slow_retry_interval: float = SLOW_RETRY_INTERVAL) -> None:
         self.groups = groups
         self.drive = drive  # None: the drive is not available, posted files are ignored
         jobs_file, uploads_file = state_files(groups.path)  # beside the groups file
@@ -108,9 +109,12 @@ class GroupFileKeeper:
         self.clock = clock
         self.report = report or GroupFileReport()
         # The automatic download's (download.auto.retry_minutes, max_errors): the server
-        # passes the pipeline's, so the module has no settings of its own.
+        # passes the pipeline's, so the module has no settings of its own. They are a job's
+        # quick tries; the slow ones after them are constants (failures.py).
         self.retry_interval = retry_interval
         self.max_errors = max_errors
+        self.slow_retries = slow_retries
+        self.slow_retry_interval = slow_retry_interval
         self._warned = False  # "the drive is not available" was logged
         self._wake = {Doing.DOWNLOAD: asyncio.Event(), Doing.UPLOAD: asyncio.Event()}
         self._active: dict[Doing, dict[str, Any] | None] = {Doing.DOWNLOAD: None, Doing.UPLOAD: None}
@@ -325,7 +329,8 @@ class GroupFileKeeper:
         """After a failed attempt: kept to be tried again, or given up on (failures.py). The
         report is told which, with the job as it is now."""
         after = after_failure(job, reason, lapsed, self.clock(), retry_interval=self.retry_interval,
-                              max_errors=self.max_errors, final=final)
+                              max_errors=self.max_errors, slow_retries=self.slow_retries,
+                              slow_retry_interval=self.slow_retry_interval, final=final)
         if after.kept:
             self.jobs.replace(after.job)
         else:

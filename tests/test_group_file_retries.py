@@ -1,6 +1,7 @@
 """A failed group file is not lost to a hiccup: a failed download or upload is one error of
-its job, tried again after the automatic download's retry interval and given up on after its
-maximum of errors; the local file stays between tries and goes when the job ends."""
+its job, tried again after the automatic download's retry interval up to its maximum of
+errors, then three more times three hours apart, and given up on when the last of those
+fails; the local file stays between tries and goes when the job ends."""
 
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ from backend.group_files.jobs import GroupFileJobs
 from .group_file_fakes import FOLDER, HOST, make
 
 INTERVAL = 600.0
+SLOW_INTERVAL = 3 * 3600.0  # the wait before each of the three slow tries
 
 
 class Told:
@@ -67,14 +69,19 @@ def test_a_failed_upload_is_one_error_tried_again_after_the_interval_and_the_fil
     assert jobs(s) == [] and local_files(s) == []
 
 
-def test_a_job_is_given_up_on_at_its_maximum_of_errors_and_only_its_first_error_is_first(tmp_path):
-    s, told = setup(tmp_path)
+def test_after_its_quick_tries_a_job_is_tried_three_more_times_three_hours_apart_then_given_up_on(tmp_path):
+    s, told = setup(tmp_path)  # three quick tries
     s.drive.error = DriveFailed("网盘空间不足")
     s.post("【待校】第3话.ass")
-    for _ in range(3):
+    waits = []
+    for _ in range(6):
         s.settle()
-        s.clock.t += INTERVAL
-    assert [f[2] for f in told.failures] == ["first_error", "later_error", "given_up"]
+        (job,) = jobs(s) or [None]
+        waits.append(job and job.next_try - s.clock.t)
+        if job:
+            s.clock.t = job.next_try
+    assert waits == [INTERVAL, INTERVAL, SLOW_INTERVAL, SLOW_INTERVAL, SLOW_INTERVAL, None]
+    assert [f[2] for f in told.failures] == ["first_error"] + ["later_error"] * 4 + ["given_up"]
     assert jobs(s) == [] and local_files(s) == [] and s.drive.put == []
 
 
