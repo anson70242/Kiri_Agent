@@ -371,6 +371,8 @@ Then a drive link is made: a Quark share address with its extraction code inside
   was not through in 60 seconds: packets lost on the way from the server to the drive's storage (2026-12-09 evening: a quarter of them, 59 KB/s throughout;
   2026-12-11 night: the parts around went at 1.5 MB/s and one stalled), and the CLI then fails the whole upload, which starts again from its first part
   at the next try. It passes by itself. The same goes for a group file.
+- The CLI's Node gets 5 seconds for a connection (`NODE_OPTIONS`, set by Kiri) in place of its own 250 ms, which one lost packet was enough to miss:
+  an upload then failed within a second, whatever its size, with `Upload failed（1007）` (2026-12-13).
 - Every upload runs with the CLI's `--verbose`, and a failed one (a drive copy or a group file) leaves the CLI's last 40 lines in the service's log
   (`upload of … to the drive failed … the CLI's last N lines:`): they give each request's time and speed. Addresses, ids and tokens are left out of them, and so are the lines of the CLI's own trace reporting (`[TraceManager]`).
 - An archive is not deleted from the server until its drive copy is uploaded or given up on.
