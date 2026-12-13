@@ -68,17 +68,22 @@ def retry(ad, clock):
 
 
 def test_later_errors_are_silent_and_the_last_one_gives_up_with_a_second_drive_upload_failed(tmp_path):
-    drive = ScriptedDrive(DriveFailed("32003 空间不足"), DriveFailed("网络超时"), DriveFailed("32004 单文件超限"))
-    ad, clock, sent, _ = processed(tmp_path, drive)
+    errors = [DriveFailed("32003 空间不足")] + [DriveFailed("网络超时")] * 4 + [DriveFailed("32004 单文件超限")]
+    ad, clock, sent, _ = processed(tmp_path, ScriptedDrive(*errors))
     step(ad, "drive")
-    retry(ad, clock)
-    assert after(sent, 3) == []  # the second error says nothing
-    retry(ad, clock)
+    waits = []
+    for _ in range(5):
+        (job,) = ad.load()
+        waits.append(job.next_try - clock.t)
+        assert after(sent, 3) == []  # the later errors say nothing
+        clock.t = job.next_try
+        step(ad, "drive")
 
+    assert waits == [900, 900, 3 * HOUR, 3 * HOUR, 3 * HOUR]  # three quick tries, then three slow ones
     assert ad.load() == []  # given up: the archive goes by the usual rule at the next prune
     assert after(sent, 2) == [EventKind.DRIVE_FAILED, EventKind.DRIVE_FAILED]
     gave_up = sent[-1]
-    assert "放弃" in gave_up.detail and "32004 单文件超限" in gave_up.detail and "3 次" in gave_up.detail
+    assert "放弃" in gave_up.detail and "32004 单文件超限" in gave_up.detail and "6 次" in gave_up.detail
 
 
 def test_a_retry_that_gets_through_sends_drive_copy_uploaded_with_the_link(tmp_path):
@@ -210,7 +215,7 @@ def test_an_archive_whose_upload_is_retried_stays_and_goes_by_the_usual_rule_onc
 
     monkeypatch.setattr(auto_mod, "downloader_for", lambda *a: ReplaySource())
     monkeypatch.setattr(auto_mod, "download", fake_download)
-    ad, clock, _ = make(tmp_path, ScriptedDrive(*[DriveFailed("网络超时")] * 3, COPY))
+    ad, clock, _ = make(tmp_path, ScriptedDrive(*[DriveFailed("网络超时")] * 6, COPY))
     ad.keep = {A.id: 1}
 
     def end_and_download(sid):
@@ -226,8 +231,9 @@ def test_an_archive_whose_upload_is_retried_stays_and_goes_by_the_usual_rule_onc
     second = end_and_download("v2")
     assert first.exists()  # its drive copy is not on the drive yet
 
-    retry(ad, clock)
-    retry(ad, clock)  # the third error: given up on
+    for _ in range(5):  # the sixth error: given up on
+        clock.t = next(j for j in ad.load() if j.stage == "drive").next_try
+        step(ad, "drive")
     assert [j.status.stream_id for j in ad.load()] == ["v2"]
     end_and_download("v3")
     assert not first.exists() and second.exists()  # the second still has a job

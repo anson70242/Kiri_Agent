@@ -22,13 +22,9 @@ import dataclasses
 from dataclasses import dataclass
 from enum import StrEnum
 
-from backend.downloader.auto import DRIVE_LAPSE_GIVE_UP
+from backend.downloader.auto import DRIVE_LAPSE_GIVE_UP, SLOW_RETRIES, SLOW_RETRY_INTERVAL
 
 from .jobs import GroupFileJob
-
-# The slow tries after a job's quick ones have all failed (the owner's numbers, 2026-12-09).
-SLOW_RETRIES = 3
-SLOW_RETRY_INTERVAL = 3 * 3600.0
 
 
 class Failure(StrEnum):

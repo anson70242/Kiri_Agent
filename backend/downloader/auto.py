@@ -38,7 +38,8 @@ Rules:
   is uploaded, and 网盘上传完成 brings the drive link, which the source record sheet is told
   too (backend/drive.py is the drive's side):
   READY never waits for the upload. When its first try does not upload, 网盘上传失败 says
-  so; it is retried like any stage and only its give-up is told again. A lapsed
+  so; it is retried like any stage, then SLOW_RETRIES more times SLOW_RETRY_INTERVAL apart,
+  and only its give-up is told again. A lapsed
   authorization is neither an attempt nor an error: 网盘授权失效 once per lapse, and each
   job waits up to DRIVE_LAPSE_GIVE_UP for the owner to authorize again. With drive upload
   hours, an upload starts only inside them (a retry too): outside, the job waits for their
@@ -128,6 +129,12 @@ SHORT_LIVE = 5 * 60
 # module's retries take the same.
 RETRY_INTERVAL = 15 * 60
 MAX_ERRORS = 3
+# A drive upload (a live's drive copy, or a group file) gets this many slow tries more once its
+# quick ones have all failed, each this long after the one before (the owner's numbers,
+# 2026-12-09): the way from the server to the drive's storage can drop packets for hours, and
+# one 4 MB part stalled for 60 seconds fails the drive CLI's whole upload.
+SLOW_RETRIES = 3
+SLOW_RETRY_INTERVAL = 3 * 3600.0
 
 
 @dataclass
@@ -970,8 +977,9 @@ class AutoDownloader:
         elif outcome.kind == "error":
             self._lapse_alerted = False  # a try that is not lapsed ends the lapse: a later one is new
             current.errors += 1
-            log.warning("drive copy not uploaded (%d/%d): %s: %s", current.errors, self.max_errors, name, outcome.message)
-            keep = current.errors < self.max_errors
+            log.warning("drive copy not uploaded (%d/%d): %s: %s", current.errors, self.max_errors + SLOW_RETRIES,
+                        name, outcome.message)
+            keep = current.errors < self.max_errors + SLOW_RETRIES
             if not keep:
                 events.append((EventKind.DRIVE_FAILED, f"试了 {current.attempts} 次网盘上传仍失败，放弃上传这场录播：\n"
                                f"```{outcome.message[:1500]}```", ()))
@@ -987,7 +995,8 @@ class AutoDownloader:
                 detail = f"网盘路径：`{copy.path}`\n没有网盘链接：{copy.reason}"
             events.append((EventKind.DRIVE_UPLOADED, detail,
                            (Link(DRIVE_LINK_LABEL, copy.link),) if copy.link else ()))
-        current.next_try = now + self.retry_interval
+        slow = outcome.kind == "error" and current.errors >= self.max_errors  # the quick tries are spent
+        current.next_try = now + (SLOW_RETRY_INTERVAL if slow else self.retry_interval)
         self.save(rest + [current] if keep else rest)
         if ready_due:
             self._send_ready(job, video)
