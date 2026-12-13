@@ -120,6 +120,11 @@ CLI_ENVIRONMENT = {"PATH", "HOME", "LANG", "LANGUAGE", "TMPDIR", "TMP", "TEMP",
                    # what a process needs to start on Windows
                    "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "USERPROFILE"}
 
+# Node 20 gives up on a connection after 250 ms. A lost first packet is only sent again after
+# a second, so on a lossy way to Quark most connections failed at once (2026-12-13: 3 of 40
+# made from HK-Server, 38 of 40 with 5 seconds).
+CLI_NODE_OPTIONS = "--network-family-autoselection-attempt-timeout=5000"
+
 
 def _cli_environment() -> dict[str, str]:
     """The part of the service's environment the CLI gets (see CLI_ENVIRONMENT), with the
@@ -548,7 +553,7 @@ class Quark:
         # The CLI refuses to run outside an AI agent host it recognises; this marker says it
         # is one. Deliberate and accepted by the owner: see
         # docs/adr/0001-quark-drive-through-the-official-agent-cli.md. Only the subprocess gets it.
-        env = {**_cli_environment(), "CLAUDECODE": "1"}
+        env = {**_cli_environment(), "CLAUDECODE": "1", "NODE_OPTIONS": CLI_NODE_OPTIONS}
         with tempfile.TemporaryDirectory(prefix="quark-") as scratch:
             process = run_cli([NODE, str(self.cli), *args], cwd or Path(scratch), env)
             last_progress = time.monotonic()

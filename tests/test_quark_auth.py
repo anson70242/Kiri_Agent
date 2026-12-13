@@ -110,6 +110,15 @@ def test_the_cli_gets_only_what_it_needs_to_run_never_the_services_secrets(confi
     assert not set(secrets) & set(seen)
 
 
+def test_the_cli_gets_five_seconds_for_each_connection_where_node_gives_up_after_a_quarter_of_one(config, cli, capsys, monkeypatch):
+    monkeypatch.setenv("NODE_OPTIONS", "--inspect")  # the service's own is not passed on
+    cli.answers["get-user-info"] = [USER_INFO]
+    status(config, capsys)
+
+    (_, _, env), = cli.calls
+    assert env["NODE_OPTIONS"] == "--network-family-autoselection-attempt-timeout=5000"
+
+
 @pytest.mark.parametrize("answer", [LAPSED_103, lapsed_11001("get-user-info"),
                                     result("get-user-info", -106, "浏览器打开失败"),
                                     result("not_authenticated", -1408, "未完成授权认证")],
