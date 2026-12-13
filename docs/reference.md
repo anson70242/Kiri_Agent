@@ -363,11 +363,14 @@ Then a drive link is made: a Quark share address with its extraction code inside
   Only a chat that is still being fetched holds it back (and the upload with it), until the chat is in or given up on.
   When the upload ends, ☁️ 「网盘上传完成」 (drive upload done) brings the drive link, and the archive's page shows 「☁ 网盘链接」 (drive link).
   A QQ group gets that message only when it ticks 「网盘上传完成」 on the 通知 page.
-- If the first attempt fails, ❗ 「网盘上传失败」 (drive upload failed) says so; the upload is retried in the background,
+- If the first attempt fails, ❗ 「网盘上传失败」 (drive upload failed) says so; the upload is retried in the background
+  like a group file's: three tries fifteen minutes apart (`download.auto.retry_minutes`, `max_errors`), then three more three hours apart,
+  given up on when the sixth fails (a slow try that falls outside `drive.upload_hours` waits for their next beginning),
   and 「网盘上传完成」 follows when it gets through.
 - A failure that begins with 「疑似流量高峰」 (likely a traffic peak) is Quark's CLI saying `ACK timeout for batch N (>60000ms)`: one 4 MB part of the upload
-  was not through in 60 seconds, so the way from the server to the drive's storage carried less than about 70 KB/s. Seen in the evening (2026-12-09: a quarter of the packets lost,
-  59 KB/s); it passes by itself. The same goes for a group file.
+  was not through in 60 seconds: packets lost on the way from the server to the drive's storage (2026-12-09 evening: a quarter of them, 59 KB/s throughout;
+  2026-12-11 night: the parts around went at 1.5 MB/s and one stalled), and the CLI then fails the whole upload, which starts again from its first part
+  at the next try. It passes by itself. The same goes for a group file.
 - Every upload runs with the CLI's `--verbose`, and a failed one (a drive copy or a group file) leaves the CLI's last 40 lines in the service's log
   (`upload of … to the drive failed … the CLI's last N lines:`): they give each request's time and speed. Addresses, ids and tokens are left out of them, and so are the lines of the CLI's own trace reporting (`[TraceManager]`).
 - An archive is not deleted from the server until its drive copy is uploaded or given up on.
@@ -402,7 +405,7 @@ With the first on, a group file (a file posted in the group, in the chat or in i
   (why, in [ADR 0002](adr/0002-group-files-through-the-official-bots-message-events.md)).
 - A file is downloaded to the server as it is posted, uploaded, and deleted from the server. The same file posted again is not uploaded again; a different file under a name already there is kept beside it, with the time it was posted in its name.
   Nothing on the drive is replaced, moved or deleted.
-- Group files and drive copies take turns at the drive (the Quark CLI never runs twice at once), a group file first; behind a running drive copy's upload a group file waits until it ends. A failed group file is first retried like the pipeline's failures (`download.auto.retry_minutes` apart, `max_errors` tries: three tries, fifteen minutes apart); when those have all failed it gets three more tries, three hours apart (constants, not settings), and is given up on when the sixth try fails: the way from the server to the drive's storage can be too slow for an upload for hours, in the evening above all. The group and the owner are told at the first failure and at the give-up, not in between.
+- Group files and drive copies take turns at the drive (the Quark CLI never runs twice at once), a group file first; behind a running drive copy's upload a group file waits until it ends. A failed group file is retried like a drive copy (`download.auto.retry_minutes` apart, `max_errors` tries: three tries, fifteen minutes apart); when those have all failed it gets three more tries, three hours apart (constants, not settings), and is given up on when the sixth try fails: the way from the server to the drive's storage can be too slow for an upload for hours, in the evening above all. The group and the owner are told at the first failure and at the give-up, not in between.
 - With the second switch on, the group is told when a file is on the drive and when it could not be put there; failures reach Discord either way.
   A group file that has waited a minute behind another upload is told once that it is queued, with what the drive is busy with (a drive copy or another group file) and how far along.
 - Out of reach: files already in the group, files posted while the service or the bot is offline (a deploy's restart included), and the folder a member chose in the file panel.
