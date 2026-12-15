@@ -1,7 +1,7 @@
 # Kiri Agent: reference
 
-How each part works, in detail: settings, files, rules and guarantees. For an overview (in Chinese) see the
-[README](../README.md); for setting up and running a server see [deploy.md](deploy.md) (in Chinese).
+How each part works, in detail: settings, files, rules and guarantees. For an overview see the
+[README](../README.md) ([in Chinese](../README.zh-CN.md)); for setting up and running a server see [deploy.md](deploy.md) (in Chinese).
 
 ## Pipeline
 
