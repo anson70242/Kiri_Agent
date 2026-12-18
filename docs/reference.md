@@ -234,6 +234,7 @@ It uses the `llm` settings (see LLM proxy).
 
 1. For each 5-minute segment (with 30 seconds of extra context on each side): the transcript + a chat summary (message count, density relative to the average of the whole live, top reactions,
    Super Chats, a sample of up to 150 messages; bot and waiting-room messages are left out) → a topic log, usually 3 entries of 1–3 minutes each.
+   A reply that is the entries' list alone, without the object around it, is read as the topic log (gemini-3-flash answered nine in a row so on 2026-12-16).
 2. One call for the whole live: all topic logs + chat density → a score of 1–10 for each segment (relative to the rest of the live);
    segments that reach `analysis.min_score` (7) also get highlight moments and a best clip (🏆).
 3. One more call for the whole live, after the scoring: the live's title and every topic log entry (time, topic, title and detail; song entries included)

@@ -315,7 +315,8 @@ def analyze(
     timelines = []
     for i, seg in enumerate(segs):
         reply = ask_in_chinese(complete, SEGMENT_SYSTEM, segment_prompt(seg, header), s.retries,
-                               f"the topic log of segment {hms(seg.start)}", topic_log_texts, names=(streamer,))
+                               f"the topic log of segment {hms(seg.start)}", topic_log_texts, names=(streamer,),
+                               list_key="timeline")
         timelines.append(reply.get("timeline") or [])
         log.info("analysis %s: segment %d/%d", video.name, i + 1, len(segs))
 
@@ -544,18 +545,20 @@ def with_songs(timeline: list[dict[str, Any]], seg: Segment, songs: list[Song]) 
 
 
 def ask_in_chinese(complete: Complete, system: str, user: str, retries: int, what: str,
-                   texts: Callable[[dict[str, Any]], list[str]], names: tuple[str, ...] = ()) -> dict[str, Any]:
+                   texts: Callable[[dict[str, Any]], list[str]], names: tuple[str, ...] = (),
+                   list_key: str | None = None) -> dict[str, Any]:
     """One chat call that must answer a JSON object people read in Chinese, made up to
     `retries` times: again when the reply is not JSON, and again, asking for a rewrite in
     Chinese, when one of `texts(reply)` is narrated in Japanese. A reply still in Japanese
     on the last try is used as it is (logged, naming `what`): a table partly in Japanese
-    beats no table. Never any JSON: AnalysisError."""
+    beats no table. `list_key`: a reply that is a JSON list alone is that key's list (the
+    model sometimes leaves out the object around it). Never any JSON: AnalysisError."""
     japanese: dict[str, Any] | None = None
     reply = ""
     for _ in range(retries):
         prompt = user + REWRITE_IN_CHINESE if japanese is not None else user
         reply = complete([{"role": "system", "content": system}, {"role": "user", "content": prompt}])
-        if (data := parse_json(reply)) is None:
+        if (data := parse_json(reply, list_key)) is None:
             continue
         if not any(narrated_in_japanese(text, names) for text in texts(data)):
             return data
@@ -608,9 +611,17 @@ def retry_json(ask: Callable[[], str], retries: int, wanted: str = "valid JSON",
     raise AnalysisError(f"LLM did not return {wanted} after {retries} tries: {reply[:200]!r}")
 
 
-def parse_json(text: str) -> dict[str, Any] | None:
-    """The JSON object in a reply, tolerating ```json fences and text around it."""
+def parse_json(text: str, list_key: str | None = None) -> dict[str, Any] | None:
+    """The JSON object in a reply, tolerating ```json fences and text around it. Given
+    `list_key`, a reply that is a JSON list alone is read as {list_key: that list}."""
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
+    if list_key is not None and text.startswith("["):
+        try:
+            data = json.loads(text)
+        except ValueError:
+            data = None
+        if isinstance(data, list):
+            return {list_key: data}
     for candidate in (text, text[text.find("{"): text.rfind("}") + 1]):
         try:
             data = json.loads(candidate)
