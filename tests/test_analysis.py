@@ -69,9 +69,10 @@ class FakeLLM:
     """Answers segment calls with a topic log and the scoring call with scores; the subject
     call (noted apart, in `subject_calls`) gets a subject."""
 
-    def __init__(self, scores, bad_first=0):
+    def __init__(self, scores, bad_first=0, bare_timeline=False):
         self.scores = scores
         self.bad_first = bad_first  # this many garbage replies first
+        self.bare_timeline = bare_timeline  # a segment reply is the timeline's list alone
         self.calls: list[list[dict]] = []
         self.subject_calls: list[list[dict]] = []
 
@@ -86,6 +87,9 @@ class FakeLLM:
         user = messages[-1]["content"]
         if "【本段】" in user:
             start = user.split("【本段】")[1][:8]
+            if self.bare_timeline:
+                return json.dumps([{"start": start, "end": start, "topic": "游戏实况", "title": f"【{start}】",
+                                    "detail": "细节"}])
             return "```json\n" + json.dumps({"timeline": [
                 {"start": start, "end": start, "topic": "游戏实况", "title": f"【{start}】", "detail": "细节"}]}) + "\n```"
         return json.dumps({"scores": self.scores})
@@ -162,6 +166,17 @@ def test_bad_json_is_retried(tmp_path):
     video = make_archive(tmp_path)
     analyze(video, FakeLLM(SCORES, bad_first=2), streamer="A", title="t")
     assert Archive.from_video(video).has(Artifact.HIGHLIGHTS)
+
+
+def test_a_topic_log_answered_as_a_bare_list_is_used_as_the_timeline(tmp_path):
+    # gemini-3-flash on 2026-12-16: nine replies in a row were the entries without {"timeline": ...}
+    video = make_archive(tmp_path)
+    llm = FakeLLM(SCORES, bare_timeline=True)
+    analyze(video, llm, streamer="A", title="t")
+
+    rows = Archive.from_video(video).read_highlights()["rows"]
+    assert [r["timeline"][0]["title"] for r in rows] == ["【00:00:00】", "【00:05:00】"]
+    assert len(llm.calls) == 3  # not asked again
 
 
 def test_bad_json_every_time_fails(tmp_path):
