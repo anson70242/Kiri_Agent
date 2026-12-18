@@ -86,6 +86,8 @@ so a short disconnect does not cause a false alarm. `notify.on_offline: false` t
 Guarantees (all covered by tests):
 - Every 开播了 (went live) message is followed by exactly one 下播了 message for the same sitting (a live is identified by its `stream_id`: the YouTube video ID, the Twitch start time, the TwitCasting movie ID).
 - A failed check (network error, bot-verification page) is never taken as "ended".
+  When YouTube's `/live` is a bot-verification page (it hid two lives for 11 and 25 minutes on 2026-12-18), the channel's `/streams` tab is read instead, and a live shown there counts.
+  A streamer's checks failing 3 times in a row are logged as a warning, and the next check that works after them once more.
 - Each streamer's last live is stored in `data/notify_state.json`, so a live that started or ended while the monitor was down is reported after the restart.
   Run only one monitor process at a time, because they would share this file.
 - Messages leave a queue in order; a failure is retried up to 5 times (with growing intervals) and never slows down polling. A rejected webhook (4xx) is only logged, not retried.

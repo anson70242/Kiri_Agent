@@ -7,6 +7,11 @@ stream), YouTube serves that stream's watch page, whose embedded
 `/live` can serve a scheduled item even while another stream is live: seen with a
 members-only stream running next to a far-future premiere. So whenever `/live` doesn't
 say LIVE, the channel's `/streams` tab is checked for an item with a LIVE badge.
+
+`/live` of a channel on air can also be a bot check ("Sign in to confirm you're not a bot"):
+the watch page is checked, the channel page is not. Seen on and off for 25 minutes from the
+server on 2026-12-18, while `/streams` still showed the live. So a `/live` page that is not
+recognised is answered by `/streams` too, and stays an error when that shows no live.
 """
 
 from __future__ import annotations
@@ -57,16 +62,21 @@ class YouTubeMonitor(PlatformMonitor):
 
     async def _check(self, streamer: Streamer) -> StreamStatus:
         page = await self.fetch_text(self.live_url(streamer.channel), headers=CONSENT_HEADERS)
-        status = self.parse_page(streamer, page)
-        if status.state is LiveState.LIVE:
+        try:
+            status: StreamStatus | None = self.parse_page(streamer, page)
+        except ValueError as e:
+            status, unrecognized = None, e
+        if status is not None and status.state is LiveState.LIVE:
             return status
         # A failure here raises (-> UNKNOWN): reporting /live's answer instead could
         # end a members-only stream that only /streams shows.
         streams = await self.fetch_text(self.streams_url(streamer.channel), headers=CONSENT_HEADERS)
         live = self.parse_streams_page(streamer, streams)
         if live is None:
+            if status is None:
+                raise unrecognized
             return status
-        live.avatar = status.avatar
+        live.avatar = status.avatar if status is not None else None
         return live
 
     @classmethod
