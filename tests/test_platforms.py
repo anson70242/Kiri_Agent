@@ -197,6 +197,28 @@ def test_youtube_public_live_does_not_need_streams_tab():
     assert st.stream_id == "abc123"
 
 
+# What /live served HK-Server for a channel on air, on and off for 25 minutes (2026-12-18):
+# a watch page whose player asks to sign in, without the video's details.
+YT_BOT_CHECK_PAGE = (
+    '<link rel="canonical" href="undefined"><title> - YouTube</title>'
+    "<script>var ytInitialPlayerResponse = " + json.dumps({"playabilityStatus": {
+        "status": "LOGIN_REQUIRED", "reason": "Sign in to confirm you’re not a bot"}}) + ";var meta = 1;</script>"
+)
+
+
+def test_youtube_live_behind_a_bot_check_is_found_on_the_streams_tab():
+    st = check_youtube(YT_BOT_CHECK_PAGE, WAKUSE_STREAMS)
+    assert st.state is LiveState.LIVE
+    assert st.stream_id == "AbCdEfGhIjK"
+
+
+def test_youtube_bot_check_without_a_live_on_the_streams_tab_is_unknown_not_offline():
+    page = yt_streams_page(yt_lockup("abc123", "歌枠", upcoming=True))
+    st = check_youtube(YT_BOT_CHECK_PAGE, page)
+    assert st.state is LiveState.UNKNOWN
+    assert "unrecognized" in st.error
+
+
 @pytest.mark.parametrize("streams", [httpx.Response(503), "<html>bot check</html>"])
 def test_youtube_failed_streams_tab_is_unknown_not_offline(streams):
     st = check_youtube(YT_CHANNEL_PAGE, streams)

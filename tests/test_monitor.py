@@ -53,6 +53,30 @@ def test_failed_check_does_not_overwrite_known_state():
     asyncio.run(go())
 
 
+def test_checks_failing_three_times_in_a_row_are_logged_once_and_so_is_their_end(caplog):
+    async def go():
+        SCRIPT["x"] = [ERR(), ERR(), ERR(), ERR(), L()]
+        async with StreamMonitor([X]) as mon:
+            await poll(mon, 5)
+
+    with caplog.at_level("INFO", logger="backend.monitor.base"):
+        asyncio.run(go())
+    said = [(r.levelname, r.getMessage()) for r in caplog.records]
+    assert said == [("WARNING", "fake check of X failed 3 times in a row: RuntimeError: network down"),
+                    ("INFO", "fake check of X works again after 4 failed checks")]
+
+
+def test_a_check_failing_now_and_then_is_not_logged(caplog):
+    async def go():
+        SCRIPT["x"] = [ERR(), ERR(), L(), ERR(), L()]
+        async with StreamMonitor([X]) as mon:
+            await poll(mon, 5)
+
+    with caplog.at_level("INFO", logger="backend.monitor.base"):
+        asyncio.run(go())
+    assert caplog.records == []
+
+
 def test_another_scheduled_live_is_a_change():
     async def go():
         # The waiting room shown changes while the state stays "upcoming"; an unknown id

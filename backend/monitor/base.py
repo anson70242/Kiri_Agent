@@ -207,6 +207,11 @@ def make_client(timeout: float = 15.0) -> httpx.AsyncClient:
     )
 
 
+# A streamer's checks failing this many times in a row are logged (once, and once more when
+# they work again): a live seen late shows why (a bot check hid two lives for 11 and 25
+# minutes on 2026-12-18), and a check failing now and then stays out of the log.
+FAILED_CHECKS_LOGGED = 3
+
 OnChange = Callable[[StreamStatus, StreamStatus | None], Awaitable[None] | None]
 
 
@@ -222,6 +227,7 @@ class StreamMonitor:
         self.last_refresh: datetime | None = None
         self.on_change: list[OnChange] = []  # called as cb(new, old) on state change
         self._refresh_lock = asyncio.Lock()
+        self._failed_checks: dict[Streamer, int] = {}  # failed checks in a row, per streamer
 
         for s in self.streamers:
             if s.platform not in PlatformMonitor.registry:
@@ -234,6 +240,7 @@ class StreamMonitor:
         for s in list(self.statuses):
             if s not in self.streamers:
                 del self.statuses[s]
+        self._failed_checks = {s: n for s, n in self._failed_checks.items() if s in self.streamers}
 
     def monitor_for(self, platform: str) -> PlatformMonitor:
         if platform not in self._monitors:
@@ -254,7 +261,10 @@ class StreamMonitor:
         changes. UNKNOWN results don't overwrite a known state, so a single network
         blip doesn't fire a false "went offline"."""
         async with self._refresh_lock:
-            changes = [change for status in await self.poll_once() if (change := self._take(status))]
+            statuses = await self.poll_once()
+            for status in statuses:
+                self._count_failure(status)
+            changes = [change for status in statuses if (change := self._take(status))]
             self.last_refresh = datetime.now(timezone.utc)
             await self._report(changes)
             return changes
@@ -267,6 +277,18 @@ class StreamMonitor:
         async with self._refresh_lock:
             if change := self._take(status):
                 await self._report([change])
+
+    def _count_failure(self, status: StreamStatus) -> None:
+        """Count the streamer's failed checks in a row; log the FAILED_CHECKS_LOGGED-th, and
+        the next check that works after it."""
+        s = status.streamer
+        failed = self._failed_checks.pop(s, 0)
+        if status.state is LiveState.UNKNOWN:
+            self._failed_checks[s] = failed + 1
+            if failed + 1 == FAILED_CHECKS_LOGGED:
+                log.warning("%s check of %s failed %d times in a row: %s", s.platform, s.name, failed + 1, status.error)
+        elif failed >= FAILED_CHECKS_LOGGED:
+            log.info("%s check of %s works again after %d failed checks", s.platform, s.name, failed)
 
     def _take(self, status: StreamStatus) -> tuple[StreamStatus, StreamStatus | None] | None:
         """Store a check's result; (new, old) when it is a change to report."""
